@@ -1,4 +1,4 @@
-"use strict";
+﻿"use strict";
 /* Fitness Tracker (PWA). Daten liegen lokal in IndexedDB; Startdaten aus data/seed.json. */
 
 // ------------------------------------------------------------------ Hilfen
@@ -12,6 +12,15 @@ const uid = () => "a" + Date.now().toString(36) + Math.random().toString(36).sli
 const MG = { brust: "Brust", ruecken: "Rücken", schulter: "Schulter", bizeps: "Bizeps", trizeps: "Trizeps", quadrizeps: "Quadrizeps",
   beinbeuger: "Beinbeuger", gesaess: "Gesäß", adduktoren: "Adduktoren", abduktoren: "Abduktoren", waden: "Waden", bauch: "Bauch",
   unterer_ruecken: "Unterer Rücken", unbekannt: "Unbekannt" };
+const GROUPS = [
+  { n: "Arme", c: "#E4572E" }, { n: "Schultern", c: "#F3A712" }, { n: "Brust", c: "#C0392B" },
+  { n: "Rücken", c: "#2E86AB" }, { n: "Bauch", c: "#8E44AD" }, { n: "Po", c: "#E056A0" },
+  { n: "Beine", c: "#27AE60" }, { n: "Alle", c: "#0072B2" },
+];
+const groupIcon = (n, size = 44) => PIC.svg(PIC.groupKey(n), size);
+const GROUP_OF_MUSCLE = { bizeps: "Arme", trizeps: "Arme", schulter: "Schultern", brust: "Brust", ruecken: "Rücken", unterer_ruecken: "Rücken",
+  bauch: "Bauch", gesaess: "Po", quadrizeps: "Beine", beinbeuger: "Beine", adduktoren: "Beine", abduktoren: "Beine", waden: "Beine" };
+const gColor = (n) => (GROUPS.find((g) => g.n === n) || GROUPS[7]).c;
 const RATING = { clean: ["✅ sauber", "ok"], limit: ["🥵 Limit", "lim"], failed: ["❌ nicht geschafft", "bad"] };
 
 // ------------------------------------------------------------------ IndexedDB
@@ -35,7 +44,46 @@ const metaGet = (k) => tx("meta", "readonly", (s) => s.get(k));
 const metaSet = (k, v) => tx("meta", "readwrite", (s) => s.put(v, k));
 
 // ------------------------------------------------------------------ Zustand
-const S = { tab: "train", hist: "sessions", ex: {}, custom: [], sessions: [], draft: null, detail: null };
+const S = { tab: "train", hist: "sessions", ex: {}, info: {}, custom: [], sessions: [], draft: null, detail: null, pick: null,
+  od: { cid: "", connected: false, last: null, need: false, msg: "" } };
+
+// Gruppen, Icons, Sortierung der Uebungen
+function groupsOf(code) {
+  const inf = S.info[code];
+  if (inf && inf.g) return inf.g;
+  const g = GROUP_OF_MUSCLE[S.ex[code]?.muscle]; return g ? [g] : [];
+}
+const iconOf = (code, size = 44) => PIC.svg(PIC.keyOf(code), size);
+function catOf(x) {
+  if (x.brand === "bodyweight") return 4;
+  if (x.brand === "cable" || /^S1/.test(x.code)) return 2;
+  if (x.brand === "hammer_strength") return 1;
+  if (x.brand === "free_weight" || x.brand === "other") return 3;
+  return 0;
+}
+function sortEx(a, b) {
+  const ca = catOf(a), cb = catOf(b); if (ca !== cb) return ca - cb;
+  if (ca === 0) {
+    const ma = /^(\d+)(.*)$/.exec(a.code), mb = /^(\d+)(.*)$/.exec(b.code);
+    if (ma && mb) return (+ma[1] - +mb[1]) || ma[2].localeCompare(mb[2]);
+  }
+  return a.name.localeCompare(b.name, "de");
+}
+function exStats(code) {
+  const dates = new Set(); for (const s of S.sessions) if (s.entries.some((e) => e.c === code)) dates.add(s.date);
+  const ds = [...dates].sort(); const t = today();
+  const last = ds.length ? ds[ds.length - 1] : null;
+  const since = last ? daysBetween(last, t) : null;
+  return { n: ds.length, last, since };
+}
+// Kurzform "75 kg 3×8" einer Uebungszeile
+function volLine(e) {
+  const w = e.s.filter((x) => !x.d); const t = topSet(e);
+  const rr = [...new Set(w.map((x) => x.r))]; const r = rr.length === 1 ? rr[0] : w.map((x) => x.r ?? "?").join("/");
+  const drops = e.s.length - w.length;
+  return `${t ? fmt(t.w) + " kg" : (S.ex[e.c]?.load === "bodyweight" ? "Körpergew." : "–")} ${w.length}×${r}${drops ? ` +${drops} Drop` : ""}`;
+}
+const shortDate = (iso) => { const [y, m, d] = iso.split("-"); return `${d}.${m}.${y.slice(2)}`; };
 
 const exList = () => Object.values(S.ex);
 const exName = (c) => S.ex[c]?.name ?? c;
@@ -52,14 +100,14 @@ function e1rm(e) {
   const t = topSet(e); if (!t || !t.r) return null;
   return t.w * (1 + Math.min(t.r, 12) / 30);
 }
-function history(code, excludeId) {
+function exHistory(code, excludeId) {
   const out = [];
   for (const s of S.sessions) { if (s.id === excludeId) continue; for (const e of s.entries) if (e.c === code) out.push({ date: s.date, e }); }
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }
 function suggest(code, v, b, excludeId) {
-  const h = history(code, excludeId).filter((x) => (x.e.v || "") === (v || "") && (x.e.b ?? null) === (b ?? null));
-  const hh = h.length ? h : history(code, excludeId);
+  const h = exHistory(code, excludeId).filter((x) => (x.e.v || "") === (v || "") && (x.e.b ?? null) === (b ?? null));
+  const hh = h.length ? h : exHistory(code, excludeId);
   if (!hh.length) return null;
   const step = S.ex[code]?.step || 2.5;
   const last = hh[0].e, prev = hh[1]?.e;
@@ -137,14 +185,14 @@ function viewDraft() {
 
 function viewEntry(e, i) {
   const ex = S.ex[e.c] || { name: e.c, load: "stack", step: 2.5 };
-  const h = history(e.c, S.draft.id)[0];
+  const h = exHistory(e.c, S.draft.id)[0];
   const sg = e._sg;
   const nWork = e.s.filter((x) => !x.d).length;
-  const best = (() => { const hs = history(e.c, S.draft.id).map((x) => e1rm(x.e)).filter(Boolean); return hs.length ? Math.max(...hs) : null; })();
+  const best = (() => { const hs = exHistory(e.c, S.draft.id).map((x) => e1rm(x.e)).filter(Boolean); return hs.length ? Math.max(...hs) : null; })();
   const cur = e1rm(e);
-  return `<div class="card" data-i="${i}">
-   <div class="row sp"><h2 style="margin:0">${esc(ex.name)} ${ex.unnamed ? '<span class="tag">Name offen</span>' : ""}</h2>
-   <button class="chip" data-act="delentry" data-i="${i}" aria-label="entfernen">✕</button></div>
+  return `<div class="card ecard" data-i="${i}" style="--c:${gColor(groupsOf(e.c)[0] || "Alle")}">
+   <div class="row sp"><div class="row" style="flex-wrap:nowrap"><span class="eicon">${iconOf(e.c, 40)}</span><h2 style="margin:0">${esc(ex.name)} ${ex.unnamed ? '<span class="tag">Name offen</span>' : ""}</h2></div>
+   <div class="row" style="flex-wrap:nowrap"><button class="inf2" data-act="infoex" data-c="${e.c}" aria-label="Info">i</button><button class="chip" data-act="delentry" data-i="${i}" aria-label="entfernen">✕</button></div></div>
    <div class="mut">${e.c}${e.v ? " · " + e.v : ""}${ex.step ? " · Stufe " + fmt(ex.step) + " kg" : ""}</div>
    ${h ? `<div class="hint">Letztes Mal – ${esc(lastLine(h))}${sg && sg.text ? `<br><b>Vorschlag:</b> ${fmt(sg.w)} kg (${esc(sg.text)})` : ""}</div>` : ""}
    <div class="row" style="justify-content:center;margin:6px 0"><button class="chip" data-act="wminus" data-i="${i}">−</button>
@@ -205,8 +253,8 @@ function viewExDetail(code) {
     ${mx ? `<p>⭐ <b>Maximum:</b> ${fmt(mx.v)} kg (${dDE(mx.date)}; ${t(mx)})<br>
     ${rm ? `◆ <b>Beste letzte 6 Monate:</b> ${fmt(rm.v)} kg (${dDE(rm.date)}; ${t(rm)}) = ${fmt(rm.v / mx.v * 100, 0)} % des Maximums` : "◆ In den letzten 6 Monaten nicht trainiert."}</p>` : '<p class="mut">Noch keine auswertbaren Daten.</p>'}</div>`;
 }
-function drawChart(code) {
-  const cv = $("#chart"); if (!cv) return;
+function drawChart(code, id = "chart") {
+  const cv = document.getElementById(id); if (!cv) return;
   const pts = exSeries(code); const dpr = window.devicePixelRatio || 1;
   const W = cv.clientWidth, H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
   const g = cv.getContext("2d"); g.scale(dpr, dpr);
@@ -234,6 +282,36 @@ function drawChart(code) {
   g.strokeStyle = "#CC79A7"; g.setLineDash([4, 4]); g.lineWidth = 1; g.beginPath(); g.moveTo(L, Y(mx.v)); g.lineTo(W - R, Y(mx.v)); g.stroke(); g.setLineDash([]);
 }
 
+// OneDrive-Sicherung
+const backupObj = () => ({ app: "fitness-tracker", version: 1, exported: new Date().toISOString(), custom: S.custom, sessions: S.sessions });
+async function syncOneDrive() {
+  if (!S.od.cid || !S.od.connected) return;
+  try {
+    $("#status").textContent = "OneDrive …";
+    await OD.upload(backupObj());
+    S.od.last = new Date().toISOString(); S.od.need = false; S.od.msg = "";
+    await metaSet("od_last", S.od.last); await metaSet("od_pending", false);
+    $("#status").textContent = "in OneDrive gesichert";
+  } catch (err) {
+    await metaSet("od_pending", true);
+    S.od.need = !!err.auth; S.od.msg = err.message;
+    $("#status").textContent = err.auth ? "OneDrive: neu verbinden" : "OneDrive: später";
+  }
+  if (S.tab === "data") render();
+}
+function viewOneDrive() {
+  const o = S.od, last = o.last ? new Date(o.last).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "noch nie";
+  const state = !o.cid ? "Nicht eingerichtet" : !o.connected ? "Nicht verbunden" : o.need ? "Anmeldung abgelaufen – bitte neu verbinden" : "Verbunden";
+  return `<div class="card"><h2>OneDrive-Sicherung</h2>
+    <p>Status: <b>${state}</b><br><span class="mut">Letzte Sicherung: ${last}${o.msg ? " · " + esc(o.msg) : ""}</span></p>
+    <p class="mut">Nach „Fertig“ wird automatisch eine Sicherung in OneDrive abgelegt (Ordner „Apps“ → Name der App-Registrierung → <b>fitness-sicherung.json</b>).</p>
+    <label class="mut">Client-ID der App-Registrierung</label><input id="odcid" data-f="odcid" value="${esc(o.cid)}" placeholder="z. B. 12345678-abcd-…" autocomplete="off">
+    <label class="mut" style="display:block;margin-top:8px">Weiterleitungs-URI (so in der Registrierung eintragen)</label><input readonly value="${esc(OD.redirectUri())}" onclick="this.select()">
+    <div class="row" style="margin-top:10px"><button class="b pri" data-act="odlogin">${o.connected ? "Neu verbinden" : "Mit OneDrive verbinden"}</button>
+    <button class="b" data-act="odsync">Jetzt sichern</button><button class="b" data-act="odrestore">Aus OneDrive laden</button>${o.connected ? '<button class="b red" data-act="oddisc">Trennen</button>' : ""}</div>
+    <div class="mut" id="odMsg" style="margin-top:6px"></div></div>`;
+}
+
 // Daten
 function viewData() {
   const own = S.sessions.filter((s) => s.src === "app").length;
@@ -242,6 +320,7 @@ function viewData() {
     <div class="row"><button class="b pri" data-act="exjson">Sicherung (JSON)</button><button class="b" data-act="excsv">Tabelle (CSV)</button></div>
     <h3>Sicherung einspielen</h3><input type="file" id="imp" accept="application/json,.json"><div class="mut" id="impMsg"></div>
     <h3>Speicher</h3><button class="b" data-act="persist">Dauerhaft speichern anfordern</button><div class="mut" id="persMsg"></div></div>
+    ${viewOneDrive()}
     <div class="card"><h2>Übungen</h2><button class="b" data-act="newex">+ Eigene Übung anlegen</button>
     <p class="mut">Geräte ohne Namen (06, 19, 99, 102, HSlat, HSillr, HS110) tragen den Hinweis „Name offen“.</p></div>`;
 }
@@ -255,25 +334,81 @@ function exportCsv() {
   return "﻿" + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\r\n");
 }
 
-// Auswahl-Sheet
+// Auswahl-Sheet (Gruppen -> Uebungs-Kacheln), Info-Sheet und Bestaetigungsdialog
 function openSheet(html) { const s = $("#sheet"); s.innerHTML = `<div class="in">${html}</div>`; s.hidden = false; }
-function closeSheet() { $("#sheet").hidden = true; }
-function pickList(filter = "") {
-  const limit = new Date(); limit.setDate(limit.getDate() - 150); const li = limit.toISOString().slice(0, 10);
-  const stat = {};
-  for (const s of S.sessions) for (const e of s.entries) { const o = (stat[e.c] ||= { n: 0, dates: new Set(), recent: 0 }); o.dates.add(s.date); if (s.date >= li) o.recent++; }
-  const t = today();
-  const items = exList().map((x) => {
-    const st = stat[x.code]; const ds = st ? [...st.dates].sort() : [];
-    const last = ds.length ? ds[ds.length - 1] : null; const since = last ? daysBetween(last, t) : null;
-    const gaps = ds.slice(-9).map((d, i, a) => i ? daysBetween(a[i - 1], d) : null).filter((v) => v != null).sort((a, b) => a - b);
-    const med = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 14;
-    return { x, since, over: since == null ? -999 : since - med, active: st && st.recent >= 3 };
-  }).filter((i) => !filter || (i.x.name + " " + i.x.code + " " + (MG[i.x.muscle] || "")).toLowerCase().includes(filter.toLowerCase()));
-  items.sort((a, b) => (b.active - a.active) || (b.over - a.over));
-  const inSession = new Set(S.draft.entries.map((e) => e.c));
-  return items.map((i) => `<div class="it" data-act="addex" data-c="${i.x.code}"><div><b>${esc(i.x.name)}</b> ${inSession.has(i.x.code) ? '<span class="tag">schon dabei</span>' : ""}
-    <div class="mut">${i.x.code} · ${MG[i.x.muscle] || ""}${i.since != null ? ` · vor ${i.since} Tg.` : ""}${i.over > 0 && i.active ? " · fällig" : ""}</div></div><span>＋</span></div>`).join("") || '<span class="mut">Nichts gefunden.</span>';
+function closeSheet() { $("#sheet").hidden = true; S.pick = null; }
+function groupExercises(g) { return exList().filter((x) => g === "Alle" || groupsOf(x.code).includes(g)).sort(sortEx); }
+
+function askConfirm(title, text, okLabel = "Löschen") {
+  return new Promise((res) => {
+    const d = document.createElement("div"); d.id = "dlg";
+    d.innerHTML = `<div class="box"><h2>${esc(title)}</h2><p>${text}</p>
+      <div class="row"><button class="b" data-r="0" style="flex:1">Abbrechen</button><button class="b danger" data-r="1" style="flex:1">${esc(okLabel)}</button></div></div>`;
+    d.addEventListener("click", (e) => { const b = e.target.closest("[data-r]"); if (b || e.target === d) { d.remove(); res(b ? b.dataset.r === "1" : false); } });
+    document.body.appendChild(d);
+  });
+}
+
+function lastInfo(code) {
+  const h = exHistory(code)[0]; if (!h) return "noch nie gemacht";
+  return `${shortDate(h.date)} · ${volLine(h.e)}`;
+}
+function exTile(x, inSession, group) {
+  const gs = groupsOf(x.code), col = gColor(group && group !== "Alle" ? group : (gs[0] || "Alle"));
+  const sub = [/^(\d|HS|S1)/.test(x.code) ? x.code : null, gs[0]].filter(Boolean).join(" · ");
+  return `<div class="tile" style="--c:${col}">
+    <button class="ti" data-act="addex" data-c="${x.code}" aria-label="${esc(x.name)} wählen">${iconOf(x.code, 52)}</button>
+    <button class="inf" data-act="info" data-c="${x.code}" aria-label="Info zu ${esc(x.name)}">i</button>
+    <div class="nm">${esc(x.name)}</div><div class="sb">${esc(sub)}</div><div class="sb last">${esc(lastInfo(x.code))}</div>
+    <div class="bd">${inSession ? '<span class="tag dabei">dabei</span>' : ""}${x.unnamed ? '<span class="tag">Name offen</span>' : ""}</div></div>`;
+}
+function renderPick() {
+  const p = S.pick; if (!p) return;
+  if (!p.group) {
+    openSheet(`<div class="row sp"><h2>Muskelgruppe wählen</h2><button class="chip" data-act="close">✕</button></div>
+      <div class="grid" style="margin-top:10px">${GROUPS.map((g) => {
+        const l = groupExercises(g.n);
+        return `<button class="gt" style="--c:${g.c}" data-act="group" data-g="${g.n}">${groupIcon(g.n, 52)}<b>${g.n}</b><span class="sb">${l.length} Übungen</span></button>`;
+      }).join("")}</div>`);
+    return;
+  }
+  const g = GROUPS.find((x) => x.n === p.group); const inS = new Set(S.draft.entries.map((e) => e.c));
+  const q = (p.q || "").toLowerCase();
+  const l = groupExercises(p.group).filter((x) => !q || (x.name + " " + x.code).toLowerCase().includes(q));
+  openSheet(`<div class="row sp"><div class="row"><button class="chip" data-act="groups">‹</button><h2 style="margin:0">${g.n}</h2></div><button class="chip" data-act="close">✕</button></div>
+    <input id="pickQ" placeholder="Suchen …" value="${esc(p.q || "")}" style="margin:10px 0">
+    <div class="grid" id="pickG">${l.map((x) => exTile(x, inS.has(x.code), p.group)).join("") || '<span class="mut">Nichts gefunden.</span>'}</div>`);
+  const qi = $("#pickQ"); if (p.q) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
+}
+function renderPickGrid() {   // nur die Kacheln neu zeichnen (Suchfeld behaelt den Fokus)
+  const p = S.pick, q = (p.q || "").toLowerCase(); const inS = new Set(S.draft.entries.map((e) => e.c));
+  const l = groupExercises(p.group).filter((x) => !q || (x.name + " " + x.code).toLowerCase().includes(q));
+  $("#pickG").innerHTML = l.map((x) => exTile(x, inS.has(x.code), p.group)).join("") || '<span class="mut">Nichts gefunden.</span>';
+}
+function openInfo(code, all = false) {
+  const x = S.ex[code] || { name: code }, inf = S.info[code] || {}, st = exStats(code);
+  const pts = exSeries(code); const mx = pts.length ? pts.reduce((a, b) => (b.v > a.v ? b : a)) : null;
+  const cut = new Date(); cut.setMonth(cut.getMonth() - 6); const ci = cut.toISOString().slice(0, 10);
+  const rec = pts.filter((q) => q.date >= ci); const rm = rec.length ? rec.reduce((a, b) => (b.v > a.v ? b : a)) : null;
+  const ts = (q) => { const s = topSet(q.e); return s ? `${fmt(s.w)} kg × ${s.r}` : ""; };
+  const gs = groupsOf(code), col = gColor(gs[0] || "Alle");
+  const hist = exHistory(code); const shown = all ? hist : hist.slice(0, 6);
+  const rt = { clean: "✅", limit: "🥵", failed: "❌" };
+  openSheet(`<div class="row sp"><div class="row"><button class="chip" data-act="infoback">‹</button><h2 style="margin:0">${esc(x.name)}</h2></div><button class="chip" data-act="close">✕</button></div>
+    <div class="card" style="--c:${col};border-top:4px solid ${col};margin-top:10px"><div class="row" style="flex-wrap:nowrap"><div class="icard">${iconOf(code, 64)}</div>
+      <div><div class="mut">${code} · ${esc(MG[x.muscle] || "")}${x.brand ? " · " + ({ fitx: "FitX", hammer_strength: "Hammer Strength", cable: "Seilzug", free_weight: "Hantel/Frei", bodyweight: "Körpergewicht", other: "Sonstiges" }[x.brand] || "") : ""}</div>
+      <div>${gs.map((g) => `<span class="tag" style="background:${gColor(g)};color:#fff">${g}</span>`).join(" ")}</div></div></div></div>
+    <div class="card"><h3 style="margin-top:0">Beteiligte Muskeln</h3><p style="margin:4px 0"><b>Haupt:</b> ${esc(inf.p || "–")}</p>${inf.s ? `<p style="margin:4px 0"><b>Zusätzlich:</b> ${esc(inf.s)}</p>` : ""}
+      <h3>Ausführung</h3><p style="margin:4px 0">${esc(inf.t || "Noch keine Beschreibung hinterlegt.")}</p></div>
+    <div class="card"><h3 style="margin-top:0">Letzte Einheiten</h3>
+      ${shown.length ? `<table class="hist">${shown.map((h) => `<tr><td>${dDE(h.date)}</td><td>${esc(volLine(h.e))}${h.e.v ? ` <span class="tag">${esc(h.e.v)}</span>` : ""}${h.e.b != null ? ` <span class="tag">▪${h.e.b}</span>` : ""}</td><td>${rt[h.e.q] || ""}</td></tr>`).join("")}</table>` : '<p class="mut">Noch keine Einheiten.</p>'}
+      ${hist.length > 6 ? `<button class="b" data-act="${all ? "infoless" : "infoall"}" data-c="${code}" style="width:100%;margin-top:8px">${all ? "Weniger anzeigen" : `Gesamten Verlauf anzeigen (${hist.length})`}</button>` : ""}</div>
+    <div class="card"><h3 style="margin-top:0">Kurve</h3>
+      <canvas id="chart2" style="height:200px"></canvas>
+      ${mx ? `<p style="margin:6px 0">⭐ <b>Maximum:</b> ${fmt(mx.v)} kg (${dDE(mx.date)}; ${ts(mx)})<br>
+      ${rm ? `◆ <b>Beste letzte 6 Monate:</b> ${fmt(rm.v)} kg (${dDE(rm.date)}; ${ts(rm)}) = ${fmt(rm.v / mx.v * 100, 0)} %` : "◆ In den letzten 6 Monaten nicht trainiert."}</p>` : '<p class="mut">Noch keine auswertbaren Daten.</p>'}
+      <p class="mut" style="margin:4px 0">Typische Gewichtsstufe: ${fmt(x.step)} kg · ${st.n} Einheiten</p></div>`);
+  drawChart(code, "chart2");
 }
 
 // ------------------------------------------------------------------ Aktionen
@@ -308,13 +443,33 @@ document.addEventListener("click", async (ev) => {
       await metaSet("draft", S.draft.id); persistDraft(); break;
     }
     case "open": S.draft = S.sessions.find((s) => s.id === t.dataset.id); S.tab = "train"; await metaSet("draft", S.draft.id); break;
-    case "finish": S.draft = null; await metaSet("draft", null); break;
-    case "delsession": if (confirm("Diese Einheit komplett löschen?")) { await dbDel(d.id); S.sessions = S.sessions.filter((s) => s.id !== d.id); S.draft = null; await metaSet("draft", null); } else return; break;
+    case "finish": S.draft = null; await metaSet("draft", null); render(); syncOneDrive(); return;
+    case "odlogin": try { await OD.login(); } catch (err) { $("#odMsg").textContent = err.message; } return;
+    case "odsync": if (!S.od.cid || !S.od.connected) { $("#odMsg").textContent = "Zuerst Client-ID eintragen und verbinden."; return; } await syncOneDrive(); return;
+    case "odrestore": {
+      if (!S.od.connected) { $("#odMsg").textContent = "Zuerst verbinden."; return; }
+      try {
+        const j = await OD.download(); let n = 0;
+        for (const s of j.sessions || []) { await dbPut(s); const k = S.sessions.findIndex((x) => x.id === s.id); k < 0 ? S.sessions.push(s) : (S.sessions[k] = s); n++; }
+        for (const c of j.custom || []) if (!S.ex[c.code]) { S.custom.push(c); S.ex[c.code] = c; }
+        await metaSet("custom", S.custom); await metaSet("seeded", 1); render(); $("#odMsg").textContent = `${n} Einheiten aus OneDrive geladen.`;
+      } catch (err) { $("#odMsg").textContent = err.message; if (err.auth) { S.od.need = true; } }
+      return;
+    }
+    case "oddisc": await OD.disconnect(); S.od.connected = false; break;
+    case "delsession": if (await askConfirm("Einheit löschen?", `Die Einheit vom <b>${dDE(d.date)}</b> mit ${d.entries.length} Übung(en) wird <b>endgültig gelöscht</b>. Das lässt sich nicht rückgängig machen.`, "Endgültig löschen")) { await dbDel(d.id); S.sessions = S.sessions.filter((s) => s.id !== d.id); S.draft = null; await metaSet("draft", null); } else return; break;
     case "caf": d.caf = +v; persistDraft(); break;
-    case "pick": openSheet(`<div class="row sp"><h2>Übung wählen</h2><button class="chip" data-act="close">✕</button></div><input id="pickQ" placeholder="Suchen …"><div class="list" id="pickL" style="margin-top:8px">${pickList()}</div>`); return;
+    case "pick": S.pick = { group: null, q: "" }; renderPick(); return;
+    case "group": S.pick = { group: t.dataset.g, q: "" }; renderPick(); return;
+    case "groups": S.pick = { group: null, q: "" }; renderPick(); return;
+    case "info": openInfo(t.dataset.c); return;
+    case "infoback": if (S.pick) renderPick(); else closeSheet(); return;
+    case "infoex": openInfo(t.dataset.c); return;
+    case "infoall": openInfo(t.dataset.c, true); return;
+    case "infoless": openInfo(t.dataset.c, false); return;
     case "close": closeSheet(); return;
     case "addex": { const ne = newEntry(t.dataset.c); d.entries.push(ne); closeSheet(); persistDraft(); break; }
-    case "delentry": if (confirm("Übung aus dieser Einheit entfernen?")) { d.entries.splice(i, 1); persistDraft(); } else return; break;
+    case "delentry": if (await askConfirm("Übung entfernen?", `<b>${esc(exName(e.c))}</b> wird aus dieser Einheit entfernt, samt aller eingetragenen Sätze.`, "Entfernen")) { d.entries.splice(i, 1); persistDraft(); } else return; break;
     case "wminus": case "wplus": {
       const step = S.ex[e.c]?.step || 2.5, old = mainW(e) ?? 0, nw = Math.max(0, +(old + (a === "wplus" ? step : -step)).toFixed(2));
       e.s.forEach((x) => { if (!x.d && (x.w == null || x.w === old)) x.w = nw; }); refreshSg(e); persistDraft(); break;
@@ -343,7 +498,7 @@ document.addEventListener("click", async (ev) => {
 
 document.addEventListener("input", (ev) => {
   const t = ev.target;
-  if (t.id === "pickQ") { $("#pickL").innerHTML = pickList(t.value); return; }
+  if (t.id === "pickQ") { S.pick.q = t.value; renderPickGrid(); return; }
   if (t.id === "dDate") { S.draft.date = t.value; persistDraft(); return; }
   if (t.id === "dNote") { S.draft.note = t.value; persistDraft(); return; }
   const f = t.dataset.f; if (!f) return;
@@ -370,6 +525,7 @@ document.addEventListener("change", async (ev) => {
     return;
   }
   const f = t.dataset.f; if (!f) return;
+  if (f === "odcid") { S.od.cid = t.value.trim(); await OD.setClientId(S.od.cid); return; }
   const e = S.draft.entries[+t.dataset.i];
   if (f === "u" || f === "t" || f === "h") { e[f] = t.checked ? 1 : 0; persistDraft(); }
   if (f === "vp") {
@@ -382,8 +538,9 @@ document.addEventListener("change", async (ev) => {
 (async function boot() {
   try {
     db = await openDb();
-    const exs = await (await fetch("data/exercises.json")).json();
+    const exs = await (await fetch("data/exercises.json", { cache: "no-cache" })).json();
     exs.exercises.forEach((x) => (S.ex[x.code] = x));
+    try { S.info = await (await fetch("data/info.json", { cache: "no-cache" })).json(); } catch (_) { S.info = {}; }
     // Historie ist optional (liegt nur lokal, wird nicht mit gehostet); sonst per "Sicherung einspielen"
     if (!(await metaGet("seeded"))) {
       try {
@@ -394,7 +551,17 @@ document.addEventListener("change", async (ev) => {
     S.custom = (await metaGet("custom")) || []; S.custom.forEach((x) => (S.ex[x.code] = x));
     S.sessions = await dbAll();
     const id = await metaGet("draft"); if (id) S.draft = S.sessions.find((s) => s.id === id) || null;
+    OD.init({ get: metaGet, set: metaSet });
+    let odMsg = null;
+    try { odMsg = await OD.handleRedirect(); } catch (err) { odMsg = "OneDrive-Anmeldung fehlgeschlagen: " + err.message; }
+    S.od = { cid: await OD.clientId(), connected: await OD.connected(), last: await metaGet("od_last"), need: false, msg: odMsg || "" };
+    if (odMsg) S.tab = "data";
     render();
+    if (S.od.connected && (odMsg === "OneDrive verbunden." || (await metaGet("od_pending")))) syncOneDrive();
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   } catch (err) { $("#main").innerHTML = `<div class="card">Fehler beim Start: ${esc(err.message)}</div>`; }
 })();
+
+
+
+
