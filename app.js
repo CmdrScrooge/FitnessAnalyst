@@ -21,7 +21,10 @@ const groupIcon = (n, size = 44) => PIC.svg(PIC.groupKey(n), size);
 const GROUP_OF_MUSCLE = { bizeps: "Arme", trizeps: "Arme", schulter: "Schultern", brust: "Brust", ruecken: "Rücken", unterer_ruecken: "Rücken",
   bauch: "Bauch", gesaess: "Po", quadrizeps: "Beine", beinbeuger: "Beine", adduktoren: "Beine", abduktoren: "Beine", waden: "Beine" };
 const gColor = (n) => (GROUPS.find((g) => g.n === n) || GROUPS[7]).c;
-const RATING = { clean: ["✅ sauber", "ok"], limit: ["🥵 Limit", "lim"], failed: ["❌ nicht geschafft", "bad"] };
+const RATING = { clean: ["sauber", "ok"], limit: ["Limit", "lim"], failed: ["nicht geschafft", "bad"] };
+const sym = (k, size = 20) => `<span class="rt">${PIC.svg(k, size)}</span>`;
+const STARDOT = `<span class="rt max">${PIC.svg("star", 17)}</span>`, DIA = '<span class="dia">◆</span>';
+const rateIcon = (q, size = 24, label = false) => RATING[q] ? `<span class="rt ${RATING[q][1]}"${label ? ` role="img" aria-label="${RATING[q][0]}" title="${RATING[q][0]}"` : ""}>${PIC.svg("r" + q, size)}</span>` : "";
 
 // ------------------------------------------------------------------ IndexedDB
 let db;
@@ -125,12 +128,12 @@ function suggest(code, v, b, excludeId) {
   }
   return { last: hh[0], w: nw, text };
 }
-function lastLine(h) {
+function lastLine(h) {   // liefert HTML
   if (!h) return "";
   const e = h.e, t = topSet(e); const n = e.s.filter((x) => !x.d).length;
   const rr = [...new Set(e.s.filter((x) => !x.d).map((x) => x.r))];
   const r = rr.length === 1 ? rr[0] : e.s.filter((x) => !x.d).map((x) => x.r ?? "?").join("/");
-  return `${dDE(h.date)}: ${t ? fmt(t.w) + " kg" : "–"} · ${n}×${r}${e.q && e.q !== "unrated" ? " · " + RATING[e.q][0] : ""}`;
+  return esc(`${dDE(h.date)}: ${t ? fmt(t.w) + " kg" : "–"} · ${n}×${r}`) + (RATING[e.q] ? ` · ${rateIcon(e.q, 20)} ${RATING[e.q][0]}` : "");
 }
 
 // ------------------------------------------------------------------ Speichern
@@ -156,6 +159,7 @@ function render() {
   const m = $("#main");
   if (S.tab === "train") { $("#title").textContent = S.draft ? `Training ${dDE(S.draft.date)}` : "Training"; m.innerHTML = S.draft ? viewDraft() : viewStart(); }
   else if (S.tab === "hist") { $("#title").textContent = "Verlauf"; m.innerHTML = S.detail ? viewExDetail(S.detail) : viewHist(); if (S.detail) drawChart(S.detail); }
+  else if (S.tab === "settings") { $("#title").textContent = "Einstellungen"; m.innerHTML = viewSettings(); }
   else { $("#title").textContent = "Daten"; m.innerHTML = viewData(); }
 }
 
@@ -179,7 +183,7 @@ function sessionRow(s) {
 function viewDraft() {
   const d = S.draft;
   return `<div class="card"><div class="row sp"><div class="row"><input type="date" id="dDate" value="${d.date}" style="width:auto"></div>
-    <label class="row"><input type="checkbox" id="dHeat" ${d.heat ? "checked" : ""}> 🌡 heiß</label></div>
+    <label class="row"><input type="checkbox" id="dHeat" ${d.heat ? "checked" : ""}> ${sym("heat")} heiß</label></div>
     <h3>Koffein (mg)</h3><div class="row">${[0, 200, 300, 400].map((v) => `<button class="chip ${d.caf === v ? "on" : ""}" data-act="caf" data-v="${v}">${v}</button>`).join("")}</div>
     <h3>Notiz zur Einheit</h3><input id="dNote" value="${esc(d.note)}" placeholder="z. B. Hungerast, Erkältung, wenig Schlaf"></div>
     ${d.entries.map((e, i) => viewEntry(e, i)).join("")}
@@ -199,7 +203,7 @@ function viewEntry(e, i) {
    <div class="row sp"><div class="row" style="flex-wrap:nowrap"><span class="eicon">${iconOf(e.c, 40)}</span><h2 style="margin:0">${esc(ex.name)} ${ex.unnamed ? '<span class="tag">Name offen</span>' : ""}</h2></div>
    <div class="row" style="flex-wrap:nowrap"><button class="inf2" data-act="infoex" data-c="${e.c}" aria-label="Info">i</button><button class="chip" data-act="delentry" data-i="${i}" aria-label="entfernen">✕</button></div></div>
    <div class="mut">${e.c}${e.v ? " · " + e.v : ""}${ex.step ? " · Stufe " + fmt(ex.step) + " kg" : ""}</div>
-   ${h ? `<div class="hint">Letztes Mal – ${esc(lastLine(h))}${sg && sg.text ? `<br><b>Vorschlag:</b> ${fmt(sg.w)} kg (${esc(sg.text)})` : ""}</div>` : ""}
+   ${h ? `<div class="hint">Letztes Mal – ${lastLine(h)}${sg && sg.text ? `<br><b>Vorschlag:</b> ${fmt(sg.w)} kg (${esc(sg.text)})` : ""}</div>` : ""}
    <div class="row" style="justify-content:center;margin:6px 0"><button class="chip" data-act="wminus" data-i="${i}">−</button>
      <input class="big" inputmode="decimal" data-f="mainw" data-i="${i}" value="${mainW(e) ?? ""}" placeholder="kg">
      <button class="chip" data-act="wplus" data-i="${i}">+</button></div>
@@ -208,14 +212,14 @@ function viewEntry(e, i) {
      <span>×</span><input class="n" inputmode="numeric" data-f="sr" data-i="${i}" data-j="${j}" value="${s.r ?? ""}" placeholder="Wdh">
      <button class="chip" data-act="delset" data-i="${i}" data-j="${j}">−</button></div>`).join("")}
    <div class="row"><button class="chip" data-act="addset" data-i="${i}">+ Satz</button><button class="chip" data-act="adddrop" data-i="${i}">+ Dropsatz</button></div>
-   <h3>Bewertung</h3><div class="row">${Object.entries(RATING).map(([k, [t, c]]) => `<button class="chip ${c} ${e.q === k ? "on" : ""}" data-act="rate" data-i="${i}" data-v="${k}">${t}</button>`).join("")}</div>
-   ${cur ? `<div class="mut" style="margin-top:6px">geschätztes 1RM ${fmt(cur)} kg${best ? ` · bisheriger Bestwert ${fmt(best)} kg${cur > best ? " 🏆 neuer Rekord" : ""}` : ""}</div>` : ""}
+   <h3>Bewertung</h3><div class="row">${Object.entries(RATING).map(([k, [t, c]]) => `<button class="chip ${c} ${e.q === k ? "on" : ""}" data-act="rate" data-i="${i}" data-v="${k}" aria-pressed="${e.q === k}">${rateIcon(k)} ${t}</button>`).join("")}</div>
+   ${cur ? `<div class="mut" style="margin-top:6px">geschätztes 1RM ${fmt(cur)} kg${best ? ` · bisheriger Bestwert ${fmt(best)} kg${cur > best ? ` ${sym("trophy")} neuer Rekord` : ""}` : ""}</div>` : ""}
    <details ${e.b != null || e.h || e.x || e.u || e.t || e.v ? "open" : ""}><summary class="mut" style="margin-top:8px">Details (Band, Variante, Schmerz, Notiz)</summary>
      <h3>Terraband (Anzahl ▪)</h3><div class="row">${[null, 1, 2, 3, 4, 5].map((v) => `<button class="chip ${((e.b ?? null) === v) ? "on" : ""}" data-act="band" data-i="${i}" data-v="${v ?? ""}">${v ?? "kein"}</button>`).join("")}</div>
      ${e.c === "07" ? variantUi(e, i) : ""}
      <div class="row" style="margin-top:8px"><label class="row"><input type="checkbox" data-f="u" data-i="${i}" ${e.u ? "checked" : ""}> einzeln (einbeinig/einarmig)</label>
      <label class="row"><input type="checkbox" data-f="t" data-i="${i}" ${e.t ? "checked" : ""}> 1RM-Test</label>
-     <label class="row"><input type="checkbox" data-f="h" data-i="${i}" ${e.h ? "checked" : ""}> ⛑ Schmerz/Beschwerde</label></div>
+     <label class="row"><input type="checkbox" data-f="h" data-i="${i}" ${e.h ? "checked" : ""}> ${sym("medic")} Schmerz/Beschwerde</label></div>
      <input data-f="x" data-i="${i}" value="${esc(e.x)}" placeholder="Notiz / Beschwerde (Text)" style="margin-top:8px">
    </details></div>`;
 }
@@ -254,9 +258,9 @@ function viewExDetail(code) {
   const t = (p) => { const s = topSet(p.e); return s ? `${fmt(s.w)} kg × ${s.r}` : ""; };
   return `<button class="b" data-act="back">‹ Zurück</button><div class="card" style="margin-top:10px"><h2>${esc(exName(code))}</h2>
     <canvas id="chart"></canvas>
-    <div class="mut">Punkte: geschätztes 1RM je Einheit · Linie: Mittel über 5 Einheiten · ⭐ Maximum · ◆ beste letzte 6 Monate</div>
-    ${mx ? `<p>⭐ <b>Maximum:</b> ${fmt(mx.v)} kg (${dDE(mx.date)}; ${t(mx)})<br>
-    ${rm ? `◆ <b>Beste letzte 6 Monate:</b> ${fmt(rm.v)} kg (${dDE(rm.date)}; ${t(rm)}) = ${fmt(rm.v / mx.v * 100, 0)} % des Maximums` : "◆ In den letzten 6 Monaten nicht trainiert."}</p>` : '<p class="mut">Noch keine auswertbaren Daten.</p>'}</div>`;
+    <div class="mut">Punkte: geschätztes 1RM je Einheit · Linie: Mittel über 5 Einheiten · ${STARDOT} Maximum · ${DIA} beste letzte 6 Monate</div>
+    ${mx ? `<p>${STARDOT} <b>Maximum:</b> ${fmt(mx.v)} kg (${dDE(mx.date)}; ${t(mx)})<br>
+    ${rm ? `${DIA} <b>Beste letzte 6 Monate:</b> ${fmt(rm.v)} kg (${dDE(rm.date)}; ${t(rm)}) = ${fmt(rm.v / mx.v * 100, 0)} % des Maximums` : `${DIA} In den letzten 6 Monaten nicht trainiert.`}</p>` : '<p class="mut">Noch keine auswertbaren Daten.</p>'}</div>`;
 }
 function drawChart(code, id = "chart") {
   const cv = document.getElementById(id); if (!cv) return;
@@ -264,7 +268,7 @@ function drawChart(code, id = "chart") {
   const W = cv.clientWidth, H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
   const g = cv.getContext("2d"); g.scale(dpr, dpr);
   const css = getComputedStyle(document.documentElement); const col = (n) => css.getPropertyValue(n).trim();
-  g.fillStyle = col("--mut"); g.font = "11px system-ui"; g.textAlign = "center";
+  g.fillStyle = col("--mut"); g.font = "12px Barlow, system-ui"; g.textAlign = "center";
   if (pts.length < 2) { g.fillText("Zu wenig Daten", W / 2, H / 2); return; }
   const t0 = +new Date(pts[0].date), t1 = Math.max(+new Date(pts[pts.length - 1].date), t0 + 864e5);
   const vs = pts.map((p) => p.v); const lo = Math.min(...vs) * 0.9, hi = Math.max(...vs) * 1.08;
@@ -281,10 +285,11 @@ function drawChart(code, id = "chart") {
   g.strokeStyle = col("--pri"); g.lineWidth = 2; g.beginPath();
   pts.forEach((p, i) => { const w = pts.slice(Math.max(0, i - 4), i + 1); const m = w.reduce((a, b) => a + b.v, 0) / w.length; i ? g.lineTo(X(p.date), Y(m)) : g.moveTo(X(p.date), Y(m)); }); g.stroke();
   const mx = pts.reduce((a, b) => (b.v > a.v ? b : a)); const rec = pts.filter((p) => p.date >= cutIso);
-  g.font = "16px system-ui"; g.textAlign = "center"; g.fillText("⭐", X(mx.date), Y(mx.v) + 5);
+  g.save(); g.translate(X(mx.date) - 8, Y(mx.v) - 8); g.scale(.25, .25); g.fillStyle = col("--max"); g.fill(new Path2D(PIC.STAR)); g.restore();
+  g.font = "16px system-ui"; g.textAlign = "center";
   if (rec.length) { const rm = rec.reduce((a, b) => (b.v > a.v ? b : a)); g.strokeStyle = "#E69F00"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(xc, Y(rm.v)); g.lineTo(W - R, Y(rm.v)); g.stroke();
     g.fillStyle = "#E69F00"; g.fillText("◆", X(rm.date), Y(rm.v) + 5); }
-  g.strokeStyle = "#CC79A7"; g.setLineDash([4, 4]); g.lineWidth = 1; g.beginPath(); g.moveTo(L, Y(mx.v)); g.lineTo(W - R, Y(mx.v)); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = col("--max"); g.setLineDash([4, 4]); g.lineWidth = 1; g.beginPath(); g.moveTo(L, Y(mx.v)); g.lineTo(W - R, Y(mx.v)); g.stroke(); g.setLineDash([]);
 }
 
 // Sicherung in ein privates GitHub-Repository
@@ -301,7 +306,8 @@ async function doSync() {
     $("#status").textContent = "auf GitHub gesichert";
   } catch (err) {
     await metaSet("gh_pending", true); S.gh.msg = err.message;
-    $("#status").textContent = err.kind === "offline" ? "offline, Sicherung folgt" : "⚠ Sicherung fehlgeschlagen";
+    $("#status").textContent = err.kind === "offline" ? "offline, Sicherung folgt" : "Sicherung fehlgeschlagen";
+    if (err.kind !== "offline") $("#status").insertAdjacentHTML("afterbegin", sym("warn", 16) + " ");
   }
   if (S.tab === "data") render();
 }
@@ -345,6 +351,14 @@ function viewData() {
     <div class="card"><h2>Übungen</h2><button class="b" data-act="newex">+ Eigene Übung anlegen</button>
     <p class="mut">Geräte ohne Namen (102, HS110) tragen den Hinweis „Name offen“.</p></div>`;
 }
+
+// Einstellungen (nur auf diesem Geraet, nicht in der Sicherung)
+function viewSettings() {
+  const opt = (k, n) => `<button class="dz ${LOOK.design() === k ? "on" : ""}" data-act="design" data-v="${k}" aria-pressed="${LOOK.design() === k}">
+    <span class="pv" data-design="${k}"><i>Training</i><span class="pg">${["Brust", "Rücken", "Beine"].map((g) => `<span class="tile" style="--c:${gColor(g)}">${groupIcon(g, 28)}</span>`).join("")}</span><u></u></span><span class="nm2">${n}</span></button>`;
+  return `<div class="card"><h2>Design</h2><div class="dzs">${opt("a", "Ruhig")}${opt("b", "Farbflächen")}</div></div>
+    <div class="card"><h2>Helligkeit</h2><div class="row">${[["auto", "Wie Handy"], ["light", "Hell"], ["dark", "Dunkel"]].map(([k, n]) => `<button class="chip ${LOOK.mode() === k ? "on" : ""}" data-act="mode" data-v="${k}" aria-pressed="${LOOK.mode() === k}">${n}</button>`).join("")}</div></div>`;
+}
 function download(name, text, type) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
@@ -374,13 +388,15 @@ function lastInfo(code) {
   const h = exHistory(code)[0]; if (!h) return "noch nie gemacht";
   return `${shortDate(h.date)} · ${volLine(h.e)}`;
 }
+// weiche Trennstellen fuer lange Namen in schmalen Kacheln
+const shy = (s) => s.replace(/(?<=[a-zäöüß]{3})(?=(?:streckung|beugung|maschine|presse|drücken|rotation|heben)(?![a-zäöüß]))/g, "\u00AD");
 function exTile(x, inSession, group) {
   const gs = groupsOf(x.code), col = gColor(group && group !== "Alle" ? group : (gs[0] || "Alle"));
   const sub = [/^(\d|HS|S1)/.test(x.code) ? x.code : null, gs[0]].filter(Boolean).join(" · ");
   return `<div class="tile" style="--c:${col}">
     <button class="ti" data-act="addex" data-c="${x.code}" aria-label="${esc(x.name)} wählen">${iconOf(x.code, 52)}</button>
     <button class="inf" data-act="info" data-c="${x.code}" aria-label="Info zu ${esc(x.name)}">i</button>
-    <div class="nm">${esc(x.name)}</div><div class="sb">${esc(sub)}</div><div class="sb last">${esc(lastInfo(x.code))}</div>
+    <div class="nm">${esc(shy(x.name))}</div><div class="sb">${esc(sub)}</div><div class="sb last">${esc(lastInfo(x.code))}</div>
     <div class="bd">${inSession ? '<span class="tag dabei">dabei</span>' : ""}${x.unnamed ? '<span class="tag">Name offen</span>' : ""}</div></div>`;
 }
 function renderPick() {
@@ -414,20 +430,19 @@ function openInfo(code, all = false) {
   const ts = (q) => { const s = topSet(q.e); return s ? `${fmt(s.w)} kg × ${s.r}` : ""; };
   const gs = groupsOf(code), col = gColor(gs[0] || "Alle");
   const hist = exHistory(code); const shown = all ? hist : hist.slice(0, 6);
-  const rt = { clean: "✅", limit: "🥵", failed: "❌" };
   openSheet(`<div class="row sp"><div class="row"><button class="chip" data-act="infoback">‹</button><h2 style="margin:0">${esc(x.name)}</h2></div><button class="chip" data-act="close">✕</button></div>
-    <div class="card" style="--c:${col};border-top:4px solid ${col};margin-top:10px"><div class="row" style="flex-wrap:nowrap"><div class="icard">${iconOf(code, 64)}</div>
+    <div class="card" style="--c:${col};margin-top:10px"><div class="row" style="flex-wrap:nowrap"><div class="icard">${iconOf(code, 64)}</div>
       <div><div class="mut">${code} · ${esc(MG[x.muscle] || "")}${x.brand ? " · " + ({ fitx: "FitX", hammer_strength: "Hammer Strength", cable: "Seilzug", free_weight: "Hantel/Frei", bodyweight: "Körpergewicht", other: "Sonstiges" }[x.brand] || "") : ""}</div>
-      <div>${gs.map((g) => `<span class="tag" style="background:${gColor(g)};color:#fff">${g}</span>`).join(" ")}</div></div></div></div>
+      <div>${gs.map((g) => `<span class="tag grp" style="--c:${gColor(g)}">${g}</span>`).join(" ")}</div></div></div></div>
     <div class="card"><h3 style="margin-top:0">Beteiligte Muskeln</h3><p style="margin:4px 0"><b>Haupt:</b> ${esc(inf.p || "–")}</p>${inf.s ? `<p style="margin:4px 0"><b>Zusätzlich:</b> ${esc(inf.s)}</p>` : ""}
       <h3>Ausführung</h3><p style="margin:4px 0">${esc(inf.t || "Noch keine Beschreibung hinterlegt.")}</p></div>
     <div class="card"><h3 style="margin-top:0">Letzte Einheiten</h3>
-      ${shown.length ? `<table class="hist">${shown.map((h) => `<tr><td>${dDE(h.date)}</td><td>${esc(volLine(h.e))}${h.e.v ? ` <span class="tag">${esc(h.e.v)}</span>` : ""}${h.e.b != null ? ` <span class="tag">▪${h.e.b}</span>` : ""}</td><td>${rt[h.e.q] || ""}</td></tr>`).join("")}</table>` : '<p class="mut">Noch keine Einheiten.</p>'}
+      ${shown.length ? `<table class="hist">${shown.map((h) => `<tr><td>${dDE(h.date)}</td><td>${esc(volLine(h.e))}${h.e.v ? ` <span class="tag">${esc(h.e.v)}</span>` : ""}${h.e.b != null ? ` <span class="tag">▪${h.e.b}</span>` : ""}</td><td>${rateIcon(h.e.q, 24, true)}</td></tr>`).join("")}</table>` : '<p class="mut">Noch keine Einheiten.</p>'}
       ${hist.length > 6 ? `<button class="b" data-act="${all ? "infoless" : "infoall"}" data-c="${code}" style="width:100%;margin-top:8px">${all ? "Weniger anzeigen" : `Gesamten Verlauf anzeigen (${hist.length})`}</button>` : ""}</div>
     <div class="card"><h3 style="margin-top:0">Kurve</h3>
       <canvas id="chart2" style="height:200px"></canvas>
-      ${mx ? `<p style="margin:6px 0">⭐ <b>Maximum:</b> ${fmt(mx.v)} kg (${dDE(mx.date)}; ${ts(mx)})<br>
-      ${rm ? `◆ <b>Beste letzte 6 Monate:</b> ${fmt(rm.v)} kg (${dDE(rm.date)}; ${ts(rm)}) = ${fmt(rm.v / mx.v * 100, 0)} %` : "◆ In den letzten 6 Monaten nicht trainiert."}</p>` : '<p class="mut">Noch keine auswertbaren Daten.</p>'}
+      ${mx ? `<p style="margin:6px 0">${STARDOT} <b>Maximum:</b> ${fmt(mx.v)} kg (${dDE(mx.date)}; ${ts(mx)})<br>
+      ${rm ? `${DIA} <b>Beste letzte 6 Monate:</b> ${fmt(rm.v)} kg (${dDE(rm.date)}; ${ts(rm)}) = ${fmt(rm.v / mx.v * 100, 0)} %` : `${DIA} In den letzten 6 Monaten nicht trainiert.`}</p>` : '<p class="mut">Noch keine auswertbaren Daten.</p>'}
       <p class="mut" style="margin:4px 0">Typische Gewichtsstufe: ${fmt(x.step)} kg · ${st.n} Einheiten</p></div>`);
   drawChart(code, "chart2");
 }
@@ -456,6 +471,7 @@ document.addEventListener("click", async (ev) => {
   const a = t.dataset.act, i = +t.dataset.i, j = +t.dataset.j, v = t.dataset.v, d = S.draft, e = d?.entries[i];
   switch (a) {
     case "tab": S.tab = t.dataset.tab; S.detail = null; break;
+    case "design": case "mode": LOOK.set(a, v); LOOK.apply(); break;
     case "newcaf": newCaf = +v; document.querySelectorAll("#newCaf .chip").forEach((c) => c.classList.toggle("on", +c.dataset.v === newCaf)); return;
     case "start": {
       const date = $("#newDate").value || today();
@@ -560,6 +576,8 @@ document.addEventListener("change", async (ev) => {
 });
 
 // ------------------------------------------------------------------ Start
+document.querySelectorAll("#tabs button").forEach((b) => b.insertAdjacentHTML("afterbegin", PIC.svg("nav" + b.dataset.tab, 28)));
+matchMedia("(prefers-color-scheme:dark)").addEventListener("change", () => { LOOK.apply(); if (S.detail) drawChart(S.detail); });
 (async function boot() {
   try {
     db = await openDb();

@@ -61,6 +61,24 @@
   I.unknown = () => `<rect x="12" y="10" width="40" height="44" rx="8" fill="none" stroke="var(--eq)" stroke-width="3" stroke-dasharray="4 3"/><text x="32" y="43" text-anchor="middle" font-size="30" font-weight="700" fill="var(--fig)" font-family="system-ui,sans-serif">?</text>`;
   I.all = () => [[12, 12], [36, 12], [12, 36], [36, 36]].map(([x, y]) => `<rect x="${x}" y="${y}" width="16" height="16" rx="4" fill="var(--fig)" opacity=".8"/>`).join("");
 
+  // Symbole, einfarbig: Bizeps, schwitzendes Gesicht, Kreuz; Hitze, Sanitaetshelm, Pokal, Stern, Warnung
+  const D = (d) => `<path d="${d}" fill="var(--fig)"/>`;
+  const L = (d, w = 5) => `<path d="${d}" fill="none" stroke="var(--fig)" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const STAR = "M32 6L39.6 23.5L58.6 25.3L44.3 37.9L48.5 56.6L32 46.8L15.5 56.6L19.7 37.9L5.4 25.3L24.4 23.5Z";
+  I.rclean = () => D("M19 7C24 3 34 4 36 9C38 14 35 19 30 20L27 21C25 27 25 32 26 36C30 28 39 25 46 29C51 31 54 35 58 37C60 38 61 40 61 42V53C61 56 60 57 57 58C42 61 24 61 12 56C5 52 5 44 8 34C10 26 12 19 14 13C15 10 17 8 19 7Z");
+  I.rlimit = () => `<circle cx="29" cy="36" r="22" fill="none" stroke="var(--fig)" stroke-width="5"/>` + L("M16 32L24 27M42 32L34 27", 4.5) + D("M20 38H38C38 41 37 43 35 44V47C35 54 23 54 23 47V44C21 43 20 41 20 38Z") + D("M54 3C58 9 61 12 61 16A7 7 0 0 1 47 16C47 12 50 9 54 3Z");
+  I.rfailed = () => F([[14, 14], [50, 50]], 10) + F([[50, 14], [14, 50]], 10);
+  I.heat = () => L("M24 37V13A8 8 0 0 1 40 13V37A13 13 0 1 1 24 37Z", 4.5) + H(32, 47, 7) + F([[32, 46], [32, 22]], 5) + F([[49, 14], [55, 14]], 4) + F([[49, 24], [55, 24]], 4);
+  I.medic = () => L("M11 43C11 8 53 8 53 43") + F([[5, 46], [59, 46]], 6) + F([[32, 22], [32, 38]], 5.5) + F([[24, 30], [40, 30]], 5.5);
+  I.trophy = () => D("M17 7H47V24C47 46 17 46 17 24Z") + L("M17 13H7C7 24 11 29 18 30M47 13H57C57 24 53 29 46 30", 4.5) + F([[32, 38], [32, 50]], 6) + F([[20, 55], [44, 55]], 7);
+  I.star = () => D(STAR);
+  I.warn = () => L("M32 9L58 54H6Z") + F([[32, 26], [32, 37]], 5.5) + H(32, 46, 3.2);
+  // Menue
+  I.navtrain = () => E([[8, 14], [56, 14]], 3.5) + E([[13, 6], [13, 22]], 6) + E([[51, 6], [51, 22]], 6) + H(32, 20, 5.5) + F([[32, 31], [32, 42]], 9) + F([[28, 30], [23, 25], [23, 14]]) + F([[36, 30], [41, 25], [41, 14]]) + F([[30, 43], [25, 58]], 5.5) + F([[34, 43], [39, 58]], 5.5);
+  I.navhist = () => E([[9, 8], [9, 55], [57, 55]], 4) + F([[18, 44], [29, 32], [38, 38], [53, 17]], 5.5) + H(53, 17, 5.5);
+  I.navdata = () => `<path d="M12 15V49C12 60 52 60 52 49V15" fill="none" stroke="var(--eq)" stroke-width="4" stroke-linecap="round"/><path d="M12 32C12 43 52 43 52 32" fill="none" stroke="var(--eq)" stroke-width="4" stroke-linecap="round"/><ellipse cx="32" cy="15" rx="20" ry="8" fill="var(--fig)" stroke="var(--fig)" stroke-width="4"/>`;
+  I.navsettings = () => [[14, 42], [32, 20], [50, 38]].map(([y, x]) => E([[8, y], [56, y]], 4) + H(x, y, 7)).join("");
+
   const MAP = { "01": "chest", "02": "fly", "03": "row", "3A": "row", "4A": "revfly", "5A": "lat", "05": "lat", "06": "shoulderpress", "19": "pullup", "07": "legpress", "08": "abd", "08V": "abd", "09": "add",
     "13": "backext", "14": "legext", "14h": "hipthrust", "15": "legcurl", "15A": "legcurllie", "18": "calfseat", "21": "lateral", "22": "curlseat", "24": "crunch", "120": "rotation",
     S1A: "tripush", S1B: "tripush", S1C: "triover", HSgd: "hipthrust", HSsb: "curlseat", HSsd: "seatdips", HSaoc: "crunch", HSscr: "calfstand", HSsp: "shoulderpress", HSlat: "lat", HSillr: "row",
@@ -74,5 +92,5 @@
     const f = I[key] || I.unknown;
     return `<svg class="pic" viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true">${f()}</svg>`;
   }
-  window.PIC = { svg, keyOf: (code) => MAP[code] || "unknown", groupKey: (g) => GROUP_ICON[g] || "all", all: Object.keys(I) };
+  window.PIC = { svg, STAR, keyOf: (code) => MAP[code] || "unknown", groupKey: (g) => GROUP_ICON[g] || "all", all: Object.keys(I) };
 })();
