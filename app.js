@@ -113,6 +113,7 @@ function suggest(code, v, b, excludeId) {
   const last = hh[0].e, prev = hh[1]?.e;
   const w = mainW(last);
   if (w == null) return { last: hh[0], w: null, text: "" };
+  if (code === "19") return { last: hh[0], w, text: "Gewicht entlastet: weniger = schwerer" };
   let nw = w, text = "gleiches Gewicht";
   if (last.q === "failed") {
     if (prev && prev.q === "failed") { nw = Math.max(0, w - step); text = "zwei Misserfolge in Folge → senken"; }
@@ -342,7 +343,7 @@ function viewData() {
     <h3>Speicher</h3><button class="b" data-act="persist">Dauerhaft speichern anfordern</button><div class="mut" id="persMsg"></div></div>
     ${viewGitHub()}
     <div class="card"><h2>Übungen</h2><button class="b" data-act="newex">+ Eigene Übung anlegen</button>
-    <p class="mut">Geräte ohne Namen (06, 19, 99, 102, HSlat, HSillr, HS110) tragen den Hinweis „Name offen“.</p></div>`;
+    <p class="mut">Geräte ohne Namen (102, HS110) tragen den Hinweis „Name offen“.</p></div>`;
 }
 function download(name, text, type) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -574,6 +575,10 @@ document.addEventListener("change", async (ev) => {
     }
     S.custom = (await metaGet("custom")) || []; S.custom.forEach((x) => (S.ex[x.code] = x));
     S.sessions = await dbAll();
+    // Tippfehler aus den Notizen: Geraet 99 gibt es nicht, gemeint war 09
+    for (const s of S.sessions) if (s.entries.some((e) => e.c === "99")) {
+      s.entries.forEach((e) => { if (e.c === "99") e.c = "09"; }); s.mod = Date.now(); await dbPut(s); await metaSet("gh_pending", true);
+    }
     const id = await metaGet("draft"); if (id) S.draft = S.sessions.find((s) => s.id === id) || null;
     GH.init({ get: metaGet, set: metaSet });
     S.gh = { repo: await GH.repo(), last: await metaGet("gh_last"), msg: "" };
