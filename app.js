@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 /* Fitness Tracker (PWA). Daten liegen lokal in IndexedDB; Startdaten aus data/seed.json. */
 
 // ------------------------------------------------------------------ Hilfen
@@ -45,7 +45,7 @@ const metaSet = (k, v) => tx("meta", "readwrite", (s) => s.put(v, k));
 
 // ------------------------------------------------------------------ Zustand
 const S = { tab: "train", hist: "sessions", ex: {}, info: {}, custom: [], sessions: [], draft: null, detail: null, pick: null,
-  od: { cid: "", connected: false, last: null, need: false, msg: "" } };
+  gh: { repo: "", last: null, msg: "" } };
 
 // Gruppen, Icons, Sortierung der Uebungen
 function groupsOf(code) {
@@ -133,16 +133,20 @@ function lastLine(h) {
 }
 
 // ------------------------------------------------------------------ Speichern
-let saveTimer;
+let saveTimer = null, changeNo = 0;   // changeNo: erkennt Aenderungen waehrend einer laufenden Sicherung
 function persistDraft() {
+  S.draft.mod = Date.now();
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    if (!S.draft) return;
-    await dbPut(S.draft);
-    const i = S.sessions.findIndex((s) => s.id === S.draft.id);
-    if (i < 0) S.sessions.push(S.draft); else S.sessions[i] = S.draft;
-    $("#status").textContent = "gespeichert";
-  }, 250);
+  saveTimer = setTimeout(flushDraft, 250);
+}
+async function flushDraft() {   // ausstehende Aenderung sofort schreiben
+  if (!saveTimer) return;
+  clearTimeout(saveTimer); saveTimer = null;
+  const d = S.draft; if (!d) return;
+  const i = S.sessions.findIndex((s) => s.id === d.id);
+  if (i < 0) S.sessions.push(d); else S.sessions[i] = d;
+  changeNo++; await dbPut(d); await metaSet("gh_pending", true);
+  $("#status").textContent = "gespeichert";
 }
 
 // ------------------------------------------------------------------ Rendering
@@ -282,45 +286,61 @@ function drawChart(code, id = "chart") {
   g.strokeStyle = "#CC79A7"; g.setLineDash([4, 4]); g.lineWidth = 1; g.beginPath(); g.moveTo(L, Y(mx.v)); g.lineTo(W - R, Y(mx.v)); g.stroke(); g.setLineDash([]);
 }
 
-// OneDrive-Sicherung
+// Sicherung in ein privates GitHub-Repository
 const backupObj = () => ({ app: "fitness-tracker", version: 1, exported: new Date().toISOString(), custom: S.custom, sessions: S.sessions });
-async function syncOneDrive() {
-  if (!S.od.cid || !S.od.connected) return;
+let syncing = null;
+function syncGitHub() { return (syncing ||= doSync().finally(() => { syncing = null; })); }
+async function doSync() {
+  if (!S.gh.repo) return;
+  $("#status").textContent = "sichere …"; const at = changeNo;
   try {
-    $("#status").textContent = "OneDrive …";
-    await OD.upload(backupObj());
-    S.od.last = new Date().toISOString(); S.od.need = false; S.od.msg = "";
-    await metaSet("od_last", S.od.last); await metaSet("od_pending", false);
-    $("#status").textContent = "in OneDrive gesichert";
+    await metaSet("gh_pending", true); await GH.upload(backupObj());
+    if (changeNo === at) await metaSet("gh_pending", false);
+    S.gh.last = new Date().toISOString(); S.gh.msg = ""; await metaSet("gh_last", S.gh.last);
+    $("#status").textContent = "auf GitHub gesichert";
   } catch (err) {
-    await metaSet("od_pending", true);
-    S.od.need = !!err.auth; S.od.msg = err.message;
-    $("#status").textContent = err.auth ? "OneDrive: neu verbinden" : "OneDrive: später";
+    await metaSet("gh_pending", true); S.gh.msg = err.message;
+    $("#status").textContent = err.kind === "offline" ? "offline, Sicherung folgt" : "⚠ Sicherung fehlgeschlagen";
   }
   if (S.tab === "data") render();
 }
-function viewOneDrive() {
-  const o = S.od, last = o.last ? new Date(o.last).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "noch nie";
-  const state = !o.cid ? "Nicht eingerichtet" : !o.connected ? "Nicht verbunden" : o.need ? "Anmeldung abgelaufen – bitte neu verbinden" : "Verbunden";
-  return `<div class="card"><h2>OneDrive-Sicherung</h2>
-    <p>Status: <b>${state}</b><br><span class="mut">Letzte Sicherung: ${last}${o.msg ? " · " + esc(o.msg) : ""}</span></p>
-    <p class="mut">Nach „Fertig“ wird automatisch eine Sicherung in OneDrive abgelegt (Ordner „Apps“ → Name der App-Registrierung → <b>fitness-sicherung.json</b>).</p>
-    <label class="mut">Client-ID der App-Registrierung</label><input id="odcid" data-f="odcid" value="${esc(o.cid)}" placeholder="z. B. 12345678-abcd-…" autocomplete="off">
-    <label class="mut" style="display:block;margin-top:8px">Weiterleitungs-URI (so in der Registrierung eintragen)</label><input readonly value="${esc(OD.redirectUri())}" onclick="this.select()">
-    <div class="row" style="margin-top:10px"><button class="b pri" data-act="odlogin">${o.connected ? "Neu verbinden" : "Mit OneDrive verbinden"}</button>
-    <button class="b" data-act="odsync">Jetzt sichern</button><button class="b" data-act="odrestore">Aus OneDrive laden</button>${o.connected ? '<button class="b red" data-act="oddisc">Trennen</button>' : ""}</div>
-    <div class="mut" id="odMsg" style="margin-top:6px"></div></div>`;
+/** Fuehrt einen geladenen Stand ein: neue Einheiten dazu, bei gleicher Einheit gewinnt die neuere Aenderung. */
+async function mergeSessions(j) {
+  if (!Array.isArray(j?.sessions)) throw new Error("Die Datei enthält keine Einheiten.");
+  let added = 0, updated = 0;
+  for (const s of j.sessions) {
+    const k = S.sessions.findIndex((x) => x.id === s.id);
+    if (k < 0) { S.sessions.push(s); added++; } else if ((s.mod || 0) > (S.sessions[k].mod || 0)) { S.sessions[k] = s; updated++; } else continue;
+    await dbPut(s);
+    if (S.draft?.id === s.id) S.draft = s;
+  }
+  for (const c of j.custom || []) if (!S.ex[c.code]) { S.custom.push(c); S.ex[c.code] = c; }
+  await metaSet("custom", S.custom); await metaSet("seeded", 1);
+  return { added, updated };
+}
+function viewGitHub() {
+  const g = S.gh, last = g.last ? new Date(g.last).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "noch nie";
+  return `<div class="card"><h2>Automatische Sicherung (GitHub)</h2>
+    <p>Status: <b>${g.repo ? "Verbunden mit " + esc(g.repo) : "Nicht eingerichtet"}</b><br><span class="mut">Letzte Sicherung: ${last}</span></p>
+    ${g.msg ? `<p class="hint" style="color:var(--bad)">${esc(g.msg)}</p>` : ""}
+    <p class="mut">Nach „Fertig“ wird automatisch gesichert. Ohne Internet wird es nachgeholt, sobald wieder Verbindung besteht. Es werden nur private Repositorys akzeptiert.</p>
+    ${g.repo ? `<div class="row"><button class="b pri" data-act="ghsync">Jetzt sichern</button><button class="b" data-act="ghload">Aus GitHub laden</button></div>` : ""}
+    <details ${g.repo ? "" : "open"} style="margin-top:10px"><summary class="mut">Zugang ${g.repo ? "ändern" : "einrichten"}</summary>
+      <label class="mut" for="ghRepo">Privates Repository</label><input id="ghRepo" value="${esc(g.repo)}" placeholder="benutzername/fitness-daten" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <label class="mut" for="ghTok" style="display:block;margin-top:8px">Zugriffsschlüssel (Token)</label><input id="ghTok" type="password" placeholder="${g.repo ? "gespeichert – leer lassen zum Behalten" : "github_pat_…"}" autocomplete="off">
+      <div class="row" style="margin-top:10px"><button class="b pri" data-act="ghconnect">Verbinden</button>${g.repo ? '<button class="b red" data-act="ghdisc">Trennen</button>' : ""}</div></details>
+    <div class="mut" id="ghMsg" style="margin-top:6px"></div></div>`;
 }
 
 // Daten
 function viewData() {
   const own = S.sessions.filter((s) => s.src === "app").length;
   return `<div class="card"><h2>Gespeicherte Daten</h2><p>${S.sessions.length} Einheiten (${own} in der App erfasst, ${S.sessions.length - own} importiert).</p>
-    <p class="mut">Alles liegt nur auf diesem Gerät. Exportiere regelmäßig eine Sicherung.</p>
+    <p class="mut">Die Daten liegen auf diesem Gerät${S.gh.repo ? " und als Sicherung auf GitHub" : ". Richte unten die automatische Sicherung ein oder exportiere regelmäßig"}.</p>
     <div class="row"><button class="b pri" data-act="exjson">Sicherung (JSON)</button><button class="b" data-act="excsv">Tabelle (CSV)</button></div>
     <h3>Sicherung einspielen</h3><input type="file" id="imp" accept="application/json,.json"><div class="mut" id="impMsg"></div>
     <h3>Speicher</h3><button class="b" data-act="persist">Dauerhaft speichern anfordern</button><div class="mut" id="persMsg"></div></div>
-    ${viewOneDrive()}
+    ${viewGitHub()}
     <div class="card"><h2>Übungen</h2><button class="b" data-act="newex">+ Eigene Übung anlegen</button>
     <p class="mut">Geräte ohne Namen (06, 19, 99, 102, HSlat, HSillr, HS110) tragen den Hinweis „Name offen“.</p></div>`;
 }
@@ -442,22 +462,27 @@ document.addEventListener("click", async (ev) => {
       S.draft = ex || { id: uid(), date, caf: newCaf, heat: 0, note: "", src: "app", entries: [] };
       await metaSet("draft", S.draft.id); persistDraft(); break;
     }
-    case "open": S.draft = S.sessions.find((s) => s.id === t.dataset.id); S.tab = "train"; await metaSet("draft", S.draft.id); break;
-    case "finish": S.draft = null; await metaSet("draft", null); render(); syncOneDrive(); return;
-    case "odlogin": try { await OD.login(); } catch (err) { $("#odMsg").textContent = err.message; } return;
-    case "odsync": if (!S.od.cid || !S.od.connected) { $("#odMsg").textContent = "Zuerst Client-ID eintragen und verbinden."; return; } await syncOneDrive(); return;
-    case "odrestore": {
-      if (!S.od.connected) { $("#odMsg").textContent = "Zuerst verbinden."; return; }
-      try {
-        const j = await OD.download(); let n = 0;
-        for (const s of j.sessions || []) { await dbPut(s); const k = S.sessions.findIndex((x) => x.id === s.id); k < 0 ? S.sessions.push(s) : (S.sessions[k] = s); n++; }
-        for (const c of j.custom || []) if (!S.ex[c.code]) { S.custom.push(c); S.ex[c.code] = c; }
-        await metaSet("custom", S.custom); await metaSet("seeded", 1); render(); $("#odMsg").textContent = `${n} Einheiten aus OneDrive geladen.`;
-      } catch (err) { $("#odMsg").textContent = err.message; if (err.auth) { S.od.need = true; } }
-      return;
+    case "open": await flushDraft(); S.draft = S.sessions.find((s) => s.id === t.dataset.id); S.tab = "train"; await metaSet("draft", S.draft.id); break;
+    case "finish": await flushDraft(); S.draft = null; await metaSet("draft", null); render(); syncGitHub(); return;
+    case "ghconnect": {
+      const m = $("#ghMsg"); m.textContent = "Prüfe Zugang …";
+      try { S.gh.repo = await GH.connect($("#ghRepo").value, $("#ghTok").value); S.gh.msg = ""; } catch (err) { m.textContent = err.message; return; }
+      await flushDraft(); render(); await syncGitHub(); return;
     }
-    case "oddisc": await OD.disconnect(); S.od.connected = false; break;
-    case "delsession": if (await askConfirm("Einheit löschen?", `Die Einheit vom <b>${dDE(d.date)}</b> mit ${d.entries.length} Übung(en) wird <b>endgültig gelöscht</b>. Das lässt sich nicht rückgängig machen.`, "Endgültig löschen")) { await dbDel(d.id); S.sessions = S.sessions.filter((s) => s.id !== d.id); S.draft = null; await metaSet("draft", null); } else return; break;
+    case "ghsync": await flushDraft(); await syncGitHub(); return;
+    case "ghload": {
+      $("#ghMsg").textContent = "Lade …"; let msg;
+      try {
+        await flushDraft();
+        const { data, sha } = await GH.download(); const r = await mergeSessions(data); await GH.accept(sha); S.gh.msg = "";
+        msg = `${r.added} Einheiten ergänzt, ${r.updated} aktualisiert.`; await syncGitHub();
+      } catch (err) { msg = err.message; }
+      render(); if ($("#ghMsg")) $("#ghMsg").textContent = msg; return;
+    }
+    case "ghdisc":
+      if (!(await askConfirm("Verbindung trennen?", "Der Zugriffsschlüssel wird von diesem Gerät gelöscht. Deine Einheiten hier und die Sicherung auf GitHub bleiben erhalten.", "Trennen"))) return;
+      await GH.disconnect(); S.gh = { repo: "", last: S.gh.last, msg: "" }; break;
+    case "delsession": if (await askConfirm("Einheit löschen?", `Die Einheit vom <b>${dDE(d.date)}</b> mit ${d.entries.length} Übung(en) wird <b>endgültig gelöscht</b>. Das lässt sich nicht rückgängig machen.`, "Endgültig löschen")) { clearTimeout(saveTimer); saveTimer = null; await dbDel(d.id); S.sessions = S.sessions.filter((s) => s.id !== d.id); S.draft = null; await metaSet("draft", null); await metaSet("gh_pending", true); render(); syncGitHub(); return; } else return;
     case "caf": d.caf = +v; persistDraft(); break;
     case "pick": S.pick = { group: null, q: "" }; renderPick(); return;
     case "group": S.pick = { group: t.dataset.g, q: "" }; renderPick(); return;
@@ -525,7 +550,6 @@ document.addEventListener("change", async (ev) => {
     return;
   }
   const f = t.dataset.f; if (!f) return;
-  if (f === "odcid") { S.od.cid = t.value.trim(); await OD.setClientId(S.od.cid); return; }
   const e = S.draft.entries[+t.dataset.i];
   if (f === "u" || f === "t" || f === "h") { e[f] = t.checked ? 1 : 0; persistDraft(); }
   if (f === "vp") {
@@ -551,17 +575,11 @@ document.addEventListener("change", async (ev) => {
     S.custom = (await metaGet("custom")) || []; S.custom.forEach((x) => (S.ex[x.code] = x));
     S.sessions = await dbAll();
     const id = await metaGet("draft"); if (id) S.draft = S.sessions.find((s) => s.id === id) || null;
-    OD.init({ get: metaGet, set: metaSet });
-    let odMsg = null;
-    try { odMsg = await OD.handleRedirect(); } catch (err) { odMsg = "OneDrive-Anmeldung fehlgeschlagen: " + err.message; }
-    S.od = { cid: await OD.clientId(), connected: await OD.connected(), last: await metaGet("od_last"), need: false, msg: odMsg || "" };
-    if (odMsg) S.tab = "data";
+    GH.init({ get: metaGet, set: metaSet });
+    S.gh = { repo: await GH.repo(), last: await metaGet("gh_last"), msg: "" };
     render();
-    if (S.od.connected && (odMsg === "OneDrive verbunden." || (await metaGet("od_pending")))) syncOneDrive();
+    const retry = async () => { if (S.gh.repo && !S.draft && (await metaGet("gh_pending"))) syncGitHub(); };
+    window.addEventListener("online", retry); retry();
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   } catch (err) { $("#main").innerHTML = `<div class="card">Fehler beim Start: ${esc(err.message)}</div>`; }
 })();
-
-
-
-
