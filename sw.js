@@ -1,4 +1,4 @@
-const CACHE = "fitness-v6";
+const CACHE = "fitness-v7";
 const FILES = ["./", "index.html", "style.css", "app.js", "icons.js", "github.js", "manifest.webmanifest", "data/exercises.json", "data/info.json", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {

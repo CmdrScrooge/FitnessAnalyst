@@ -61,9 +61,9 @@
   I.unknown = () => `<rect x="12" y="10" width="40" height="44" rx="8" fill="none" stroke="var(--eq)" stroke-width="3" stroke-dasharray="4 3"/><text x="32" y="43" text-anchor="middle" font-size="30" font-weight="700" fill="var(--fig)" font-family="system-ui,sans-serif">?</text>`;
   I.all = () => [[12, 12], [36, 12], [12, 36], [36, 36]].map(([x, y]) => `<rect x="${x}" y="${y}" width="16" height="16" rx="4" fill="var(--fig)" opacity=".8"/>`).join("");
 
-  const MAP = { "01": "chest", "02": "fly", "03": "row", "3A": "row", "4A": "revfly", "5A": "lat", "05": "lat", "07": "legpress", "08": "abd", "08V": "abd", "09": "add",
+  const MAP = { "01": "chest", "02": "fly", "03": "row", "3A": "row", "4A": "revfly", "5A": "lat", "05": "lat", "06": "shoulderpress", "19": "pullup", "07": "legpress", "08": "abd", "08V": "abd", "09": "add",
     "13": "backext", "14": "legext", "14h": "hipthrust", "15": "legcurl", "15A": "legcurllie", "18": "calfseat", "21": "lateral", "22": "curlseat", "24": "crunch", "120": "rotation",
-    S1A: "tripush", S1B: "tripush", S1C: "triover", HSgd: "hipthrust", HSsb: "curlseat", HSsd: "seatdips", HSaoc: "crunch", HSscr: "calfstand", HSsp: "shoulderpress",
+    S1A: "tripush", S1B: "tripush", S1C: "triover", HSgd: "hipthrust", HSsb: "curlseat", HSsd: "seatdips", HSaoc: "crunch", HSscr: "calfstand", HSsp: "shoulderpress", HSlat: "lat", HSillr: "row",
     BENCH: "bench", INCLINE_GUIDED: "incline", PULLUP: "pullup", DIPS: "dips", LEGRAISE: "legraise", PUSHUP: "pushup", BODYSQUAT: "squat", SITUPS: "situp",
     CRUNCH_NEG: "situp", SQUAT_GUIDED: "squatsmith", DEADLIFT: "deadlift", DB_CURL: "curl", BB_CURL: "curl", DB_LATRAISE: "lateral", DB_REVFLY: "revfly",
     DB_FRONTRAISE: "frontraise", CABLE_TRI: "tripush", CABLE_CHEST: "cablechest", CABLE_BI: "curl", CABLE_SHO: "lateral", CABLE_ROW: "row", CABLE_UNSPEC: "cablegen",
