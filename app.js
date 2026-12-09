@@ -1,6 +1,23 @@
 "use strict";
 /* Fitness Tracker (PWA). Daten liegen lokal in IndexedDB; Startdaten aus data/seed.json. */
 
+// Versionen: bei jeder veroeffentlichten Aenderung hochzaehlen, zusammen mit CACHE in sw.js (0.11 = fitness-v11).
+// Die erste fertige Fassung wird 1.0.
+const VERSION = "0.11";
+const CHANGES = [
+  ["0.11", "09.12.2026", "Übungen klappen ein, letzte drei Male je Übung, Standard-Volumen pro Einheit, neue Übungen Dragon Flag und Hyperextensions, Versionsanzeige"],
+  ["0.10", "08.12.2026", "Bewertungszeichen schlicht und einfarbig: Bizeps, schwitzendes Gesicht, Kreuz"],
+  ["0.9", "08.12.2026", "Erster Entwurf neuer Bewertungszeichen"],
+  ["0.8", "08.12.2026", "Designs „Ruhig“ und „Farbflächen“, Menü Einstellungen, Menü-Icons, Schrift Barlow"],
+  ["0.7", "08.12.2026", "Gerätenamen aus der FitX-Liste übernommen"],
+  ["0.6", "08.12.2026", "Automatische Sicherung in ein privates GitHub-Repository"],
+  ["0.5", "07.12.2026", "Figuren-Icons, Fenster mittig, „fällig“ entfernt, Löschen nur mit Bestätigung"],
+  ["0.4", "07.12.2026", "Korrekturen an der neuen Übungsauswahl"],
+  ["0.3", "07.12.2026", "Übungsauswahl über Muskelgruppen und Kacheln, Info-Seite je Übung, mehr Farbe"],
+  ["0.2", "06.12.2026", "Start ohne mitgelieferte Historie, Sicherung einspielen"],
+  ["0.1", "06.12.2026", "Erste Fassung: Training erfassen, Verlauf mit Kurven, Daten exportieren"],
+];
+
 // ------------------------------------------------------------------ Hilfen
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -128,13 +145,6 @@ function suggest(code, v, b, excludeId) {
   }
   return { last: hh[0], w: nw, text };
 }
-function lastLine(h) {   // liefert HTML
-  if (!h) return "";
-  const e = h.e, t = topSet(e); const n = e.s.filter((x) => !x.d).length;
-  const rr = [...new Set(e.s.filter((x) => !x.d).map((x) => x.r))];
-  const r = rr.length === 1 ? rr[0] : e.s.filter((x) => !x.d).map((x) => x.r ?? "?").join("/");
-  return esc(`${dDE(h.date)}: ${t ? fmt(t.w) + " kg" : "–"} · ${n}×${r}`) + (RATING[e.q] ? ` · ${rateIcon(e.q, 20)} ${RATING[e.q][0]}` : "");
-}
 
 // ------------------------------------------------------------------ Speichern
 let saveTimer = null, changeNo = 0;   // changeNo: erkennt Aenderungen waehrend einer laufenden Sicherung
@@ -167,12 +177,22 @@ function viewStart() {
   const recent = [...S.sessions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
   return `${S.sessions.length ? "" : '<div class="card hint">Noch keine Historie auf diesem Gerät. Unter „Daten“ → „Sicherung einspielen“ kannst du <b>app_sicherung.json</b> laden.</div>'}
     <div class="card"><h2>Neues Training</h2>
-    <label class="mut">Datum</label><input type="date" id="newDate" value="${today()}">
-    <h3>Koffein (mg)</h3><div class="row" id="newCaf">${[0, 200, 300, 400].map((v) => `<button class="chip ${v === 0 ? "on" : ""}" data-act="newcaf" data-v="${v}">${v}</button>`).join("")}</div>
+    <label class="mut">Datum</label><input type="date" id="newDate" value="${newDate || today()}">
+    <h3>Koffein (mg)</h3><div class="row" id="newCaf">${[0, 200, 300, 400].map((v) => `<button class="chip ${v === newCaf ? "on" : ""}" data-act="newcaf" data-v="${v}">${v}</button>`).join("")}</div>
+    <h3>Standard-Volumen (Sätze × Wiederholungen)</h3>${volUi(newVol, "nvol")}
+    <p class="mut" style="margin:4px 0 0">Vorschlag für jede Übung dieser Einheit, lässt sich je Übung ändern.</p>
     <h3>&nbsp;</h3><button class="b pri" data-act="start" style="width:100%">Training starten</button></div>
     ${recent.length ? `<div class="card"><h2>Zuletzt</h2><div class="list">${recent.map(sessionRow).join("")}</div></div>` : ""}`;
 }
-let newCaf = 0;
+let newCaf = 0, newVol = { n: 3, r: 10 }, newDate = "";   // Eingaben der Startseite bis "Training starten"
+const DEF_VOL = { n: 3, r: 10 };
+const volOf = (s) => s?.vol || DEF_VOL;
+// Stepper fuer Saetze x Wiederholungen; act = nvol (Startseite) oder dvol (laufende Einheit)
+function volUi(v, act) {
+  const st = (k, min, max) => `<div class="stp"><button class="chip" data-act="${act}" data-k="${k}" data-d="-1" ${v[k] <= min ? "disabled" : ""} aria-label="weniger">−</button>
+    <b>${v[k]}</b><button class="chip" data-act="${act}" data-k="${k}" data-d="1" ${v[k] >= max ? "disabled" : ""} aria-label="mehr">+</button></div>`;
+  return `<div class="row vol">${st("n", 1, 10)}<span class="x">×</span>${st("r", 1, 50)}</div>`;
+}
 
 function sessionRow(s) {
   const names = s.entries.map((e) => exName(e.c)).slice(0, 4).join(", ") + (s.entries.length > 4 ? " …" : "");
@@ -180,30 +200,59 @@ function sessionRow(s) {
     <div class="mut">${esc(names)}</div></div><span>›</span></div>`;
 }
 
+// Laufende Einheit: Kopf und abgeschlossene Uebungen als einklappbare Streifen, die aktuelle Uebung offen.
+// Offen-Zustand liegt nur im Speicher (_open), nicht in den gesicherten Daten.
 function viewDraft() {
-  const d = S.draft;
-  return `<div class="card"><div class="row sp"><div class="row"><input type="date" id="dDate" value="${d.date}" style="width:auto"></div>
+  const d = S.draft, v = volOf(d);
+  const head = S.headOpen || !d.entries.length
+    ? `<div class="card">${d.entries.length ? `<button class="fold" data-act="head" aria-expanded="true"><span>Einheit</span><span class="chev">▴</span></button>` : ""}
+    <div class="row sp"><div class="row"><input type="date" id="dDate" value="${d.date}" style="width:auto"></div>
     <label class="row"><input type="checkbox" id="dHeat" ${d.heat ? "checked" : ""}> ${sym("heat")} heiß</label></div>
-    <h3>Koffein (mg)</h3><div class="row">${[0, 200, 300, 400].map((v) => `<button class="chip ${d.caf === v ? "on" : ""}" data-act="caf" data-v="${v}">${v}</button>`).join("")}</div>
-    <h3>Notiz zur Einheit</h3><input id="dNote" value="${esc(d.note)}" placeholder="z. B. Hungerast, Erkältung, wenig Schlaf"></div>
-    ${d.entries.map((e, i) => viewEntry(e, i)).join("")}
-    <button class="b pri" data-act="pick" style="width:100%;margin-bottom:10px">+ Übung hinzufügen</button>
+    <h3>Koffein (mg)</h3><div class="row">${[0, 200, 300, 400].map((x) => `<button class="chip ${d.caf === x ? "on" : ""}" data-act="caf" data-v="${x}">${x}</button>`).join("")}</div>
+    <h3>Standard-Volumen (Sätze × Wiederholungen)</h3>${volUi(v, "dvol")}
+    <h3>Notiz zur Einheit</h3><input id="dNote" value="${esc(d.note)}" placeholder="z. B. Hungerast, Erkältung, wenig Schlaf"></div>`
+    : `<button class="strip head" data-act="head" aria-expanded="false"><span class="st-n">${dDE(d.date)}</span>
+       <span class="st-v">${v.n}×${v.r} · Koffein ${d.caf} mg${d.heat ? " · " + sym("heat", 18) : ""}${d.note ? " · " + esc(d.note) : ""}</span><span class="chev">▾</span></button>`;
+  return `${head}
+    ${d.entries.map((e, i) => (e._open ? viewEntry(e, i) : entryStrip(e, i))).join("")}
+    <button class="b pri" data-act="pick" style="width:100%;margin:2px 0 10px">+ Übung hinzufügen</button>
     <div class="row"><button class="b" data-act="finish" style="flex:1">Fertig</button>
     <button class="b red" data-act="delsession">Einheit löschen</button></div>`;
+}
+// Kurzzeile wie in den Notizen: Saetze x Wiederholungen x Gewicht
+function volShort(e) {
+  const w = e.s.filter((x) => !x.d), t = topSet(e), drops = e.s.length - w.length;
+  const rr = [...new Set(w.map((x) => x.r))]; const r = rr.length === 1 ? (rr[0] ?? "?") : w.map((x) => x.r ?? "?").join("/");
+  const kg = t ? `${fmt(t.w)} kg` : (S.ex[e.c]?.load === "bodyweight" ? "Körpergew." : "– kg");
+  return `${w.length}×${r} × ${kg}${drops ? ` +${drops} Drop` : ""}`;
+}
+function entryStrip(e, i) {
+  const ex = S.ex[e.c] || { name: e.c };
+  return `<button class="strip" data-act="toggle" data-i="${i}" aria-expanded="false" style="--c:${gColor(groupsOf(e.c)[0] || "Alle")}">
+    <span class="eicon">${iconOf(e.c, 30)}</span><span class="st-n">${esc(ex.name)}${e.v ? ` <span class="tag">${esc(e.v)}</span>` : ""}${e.b ? ` <span class="tag">▪${e.b}</span>` : ""}</span>
+    <span class="st-v">${esc(volShort(e))}</span><span class="st-q">${rateIcon(e.q, 22, true)}</span><span class="chev">▾</span></button>`;
+}
+// letzte Male einer Uebung als Tabelle
+const histRows = (l) => `<table class="hist">${l.map((h) => `<tr><td>${dDE(h.date)}</td><td>${esc(volLine(h.e))}${h.e.v ? ` <span class="tag">${esc(h.e.v)}</span>` : ""}${h.e.b != null ? ` <span class="tag">▪${h.e.b}</span>` : ""}</td><td>${rateIcon(h.e.q, 22, true)}</td></tr>`).join("")}</table>`;
+function openHistList(code) {
+  const l = exHistory(code, S.draft?.id);
+  openSheet(`<div class="row sp"><h2 style="margin:0">${esc(exName(code))}</h2><button class="chip" data-act="close">✕</button></div>
+    <p class="mut">${l.length} Einheiten, neueste zuerst</p><div class="card">${histRows(l)}</div>`);
 }
 
 function viewEntry(e, i) {
   const ex = S.ex[e.c] || { name: e.c, load: "stack", step: 2.5 };
-  const h = exHistory(e.c, S.draft.id)[0];
+  const hl = exHistory(e.c, S.draft.id);
   const sg = e._sg;
-  const nWork = e.s.filter((x) => !x.d).length;
-  const best = (() => { const hs = exHistory(e.c, S.draft.id).map((x) => e1rm(x.e)).filter(Boolean); return hs.length ? Math.max(...hs) : null; })();
+  const best = (() => { const hs = hl.map((x) => e1rm(x.e)).filter(Boolean); return hs.length ? Math.max(...hs) : null; })();
   const cur = e1rm(e);
   return `<div class="card ecard" data-i="${i}" style="--c:${gColor(groupsOf(e.c)[0] || "Alle")}">
-   <div class="row sp"><div class="row" style="flex-wrap:nowrap"><span class="eicon">${iconOf(e.c, 40)}</span><h2 style="margin:0">${esc(ex.name)} ${ex.unnamed ? '<span class="tag">Name offen</span>' : ""}</h2></div>
+   <div class="row sp" style="flex-wrap:nowrap"><button class="fold" data-act="toggle" data-i="${i}" aria-expanded="true"><span class="eicon">${iconOf(e.c, 40)}</span><h2 style="margin:0">${esc(ex.name)} ${ex.unnamed ? '<span class="tag">Name offen</span>' : ""}</h2><span class="chev">▴</span></button>
    <div class="row" style="flex-wrap:nowrap"><button class="inf2" data-act="infoex" data-c="${e.c}" aria-label="Info">i</button><button class="chip" data-act="delentry" data-i="${i}" aria-label="entfernen">✕</button></div></div>
    <div class="mut">${e.c}${e.v ? " · " + e.v : ""}${ex.step ? " · Stufe " + fmt(ex.step) + " kg" : ""}</div>
-   ${h ? `<div class="hint">Letztes Mal – ${lastLine(h)}${sg && sg.text ? `<br><b>Vorschlag:</b> ${fmt(sg.w)} kg (${esc(sg.text)})` : ""}</div>` : ""}
+   ${hl.length ? `<div class="hint"><b>Letzte Male</b>${histRows(hl.slice(0, 3))}
+     ${hl.length > 3 ? `<button class="more" data-act="histlist" data-c="${e.c}">mehr … (${hl.length - 3} weitere)</button>` : ""}
+     ${sg && sg.text ? `<div style="margin-top:6px"><b>Vorschlag:</b> ${sg.w != null ? fmt(sg.w) + " kg " : ""}(${esc(sg.text)})</div>` : ""}</div>` : '<div class="hint">Noch nie gemacht.</div>'}
    <div class="row" style="justify-content:center;margin:6px 0"><button class="chip" data-act="wminus" data-i="${i}">−</button>
      <input class="big" inputmode="decimal" data-f="mainw" data-i="${i}" value="${mainW(e) ?? ""}" placeholder="kg">
      <button class="chip" data-act="wplus" data-i="${i}">+</button></div>
@@ -319,7 +368,7 @@ async function mergeSessions(j) {
     const k = S.sessions.findIndex((x) => x.id === s.id);
     if (k < 0) { S.sessions.push(s); added++; } else if ((s.mod || 0) > (S.sessions[k].mod || 0)) { S.sessions[k] = s; updated++; } else continue;
     await dbPut(s);
-    if (S.draft?.id === s.id) S.draft = s;
+    if (S.draft?.id === s.id) { S.draft = s; openOnly(s); }
   }
   for (const c of j.custom || []) if (!S.ex[c.code]) { S.custom.push(c); S.ex[c.code] = c; }
   await metaSet("custom", S.custom); await metaSet("seeded", 1);
@@ -357,7 +406,9 @@ function viewSettings() {
   const opt = (k, n) => `<button class="dz ${LOOK.design() === k ? "on" : ""}" data-act="design" data-v="${k}" aria-pressed="${LOOK.design() === k}">
     <span class="pv" data-design="${k}"><i>Training</i><span class="pg">${["Brust", "Rücken", "Beine"].map((g) => `<span class="tile" style="--c:${gColor(g)}">${groupIcon(g, 28)}</span>`).join("")}</span><u></u></span><span class="nm2">${n}</span></button>`;
   return `<div class="card"><h2>Design</h2><div class="dzs">${opt("a", "Ruhig")}${opt("b", "Farbflächen")}</div></div>
-    <div class="card"><h2>Helligkeit</h2><div class="row">${[["auto", "Wie Handy"], ["light", "Hell"], ["dark", "Dunkel"]].map(([k, n]) => `<button class="chip ${LOOK.mode() === k ? "on" : ""}" data-act="mode" data-v="${k}" aria-pressed="${LOOK.mode() === k}">${n}</button>`).join("")}</div></div>`;
+    <div class="card"><h2>Helligkeit</h2><div class="row">${[["auto", "Wie Handy"], ["light", "Hell"], ["dark", "Dunkel"]].map(([k, n]) => `<button class="chip ${LOOK.mode() === k ? "on" : ""}" data-act="mode" data-v="${k}" aria-pressed="${LOOK.mode() === k}">${n}</button>`).join("")}</div></div>
+    <div class="card"><h2>Version ${VERSION}</h2><p class="mut" style="margin:0 0 8px">Testphase. Die erste fertige Fassung wird Version 1.0.</p>
+      <details><summary class="mut">Bisherige Versionen</summary><table class="hist ver">${CHANGES.map(([v, d, t]) => `<tr><td><b>${v}</b></td><td>${esc(t)}<div class="mut">${d}</div></td></tr>`).join("")}</table></details></div>`;
 }
 function download(name, text, type) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -393,7 +444,8 @@ const shy = (s) => s.replace(/(?<=[a-zäöüß]{3})(?=(?:streckung|beugung|masch
 function exTile(x, inSession, group) {
   const gs = groupsOf(x.code), col = gColor(group && group !== "Alle" ? group : (gs[0] || "Alle"));
   const sub = [/^(\d|HS|S1)/.test(x.code) ? x.code : null, gs[0]].filter(Boolean).join(" · ");
-  return `<div class="tile" style="--c:${col}">
+  // die ganze Kachel waehlt die Uebung aus, nur das "i" oeffnet die Info
+  return `<div class="tile pickable" data-act="addex" data-c="${x.code}" style="--c:${col}">
     <button class="ti" data-act="addex" data-c="${x.code}" aria-label="${esc(x.name)} wählen">${iconOf(x.code, 52)}</button>
     <button class="inf" data-act="info" data-c="${x.code}" aria-label="Info zu ${esc(x.name)}">i</button>
     <div class="nm">${esc(shy(x.name))}</div><div class="sb">${esc(sub)}</div><div class="sb last">${esc(lastInfo(x.code))}</div>
@@ -409,19 +461,23 @@ function renderPick() {
       }).join("")}</div>`);
     return;
   }
-  const g = GROUPS.find((x) => x.n === p.group); const inS = new Set(S.draft.entries.map((e) => e.c));
-  const q = (p.q || "").toLowerCase();
-  const l = groupExercises(p.group).filter((x) => !q || (x.name + " " + x.code).toLowerCase().includes(q));
+  const g = GROUPS.find((x) => x.n === p.group);
   openSheet(`<div class="row sp"><div class="row"><button class="chip" data-act="groups">‹</button><h2 style="margin:0">${g.n}</h2></div><button class="chip" data-act="close">✕</button></div>
     <input id="pickQ" placeholder="Suchen …" value="${esc(p.q || "")}" style="margin:10px 0">
-    <div class="grid" id="pickG">${l.map((x) => exTile(x, inS.has(x.code), p.group)).join("") || '<span class="mut">Nichts gefunden.</span>'}</div>`);
+    <div class="grid" id="pickG">${pickGrid()}</div>`);
   const qi = $("#pickQ"); if (p.q) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
 }
-function renderPickGrid() {   // nur die Kacheln neu zeichnen (Suchfeld behaelt den Fokus)
+// Kacheln einer Gruppe: zuerst Uebungen mit dieser Gruppe als Schwerpunkt, dann die, bei denen sie mitarbeitet
+function pickGrid() {
   const p = S.pick, q = (p.q || "").toLowerCase(); const inS = new Set(S.draft.entries.map((e) => e.c));
   const l = groupExercises(p.group).filter((x) => !q || (x.name + " " + x.code).toLowerCase().includes(q));
-  $("#pickG").innerHTML = l.map((x) => exTile(x, inS.has(x.code), p.group)).join("") || '<span class="mut">Nichts gefunden.</span>';
+  if (!l.length) return '<span class="mut">Nichts gefunden.</span>';
+  const tiles = (a) => a.map((x) => exTile(x, inS.has(x.code), p.group)).join("");
+  if (p.group === "Alle") return tiles(l);
+  const main = l.filter((x) => groupsOf(x.code)[0] === p.group), more = l.filter((x) => groupsOf(x.code)[0] !== p.group);
+  return tiles(main) + (more.length ? `<h3 class="gsep">Ebenfalls beteiligt</h3>${tiles(more)}` : "");
 }
+function renderPickGrid() { $("#pickG").innerHTML = pickGrid(); }   // nur die Kacheln (Suchfeld behaelt den Fokus)
 function openInfo(code, all = false) {
   const x = S.ex[code] || { name: code }, inf = S.info[code] || {}, st = exStats(code);
   const pts = exSeries(code); const mx = pts.length ? pts.reduce((a, b) => (b.v > a.v ? b : a)) : null;
@@ -437,7 +493,7 @@ function openInfo(code, all = false) {
     <div class="card"><h3 style="margin-top:0">Beteiligte Muskeln</h3><p style="margin:4px 0"><b>Haupt:</b> ${esc(inf.p || "–")}</p>${inf.s ? `<p style="margin:4px 0"><b>Zusätzlich:</b> ${esc(inf.s)}</p>` : ""}
       <h3>Ausführung</h3><p style="margin:4px 0">${esc(inf.t || "Noch keine Beschreibung hinterlegt.")}</p></div>
     <div class="card"><h3 style="margin-top:0">Letzte Einheiten</h3>
-      ${shown.length ? `<table class="hist">${shown.map((h) => `<tr><td>${dDE(h.date)}</td><td>${esc(volLine(h.e))}${h.e.v ? ` <span class="tag">${esc(h.e.v)}</span>` : ""}${h.e.b != null ? ` <span class="tag">▪${h.e.b}</span>` : ""}</td><td>${rateIcon(h.e.q, 24, true)}</td></tr>`).join("")}</table>` : '<p class="mut">Noch keine Einheiten.</p>'}
+      ${shown.length ? histRows(shown) : '<p class="mut">Noch keine Einheiten.</p>'}
       ${hist.length > 6 ? `<button class="b" data-act="${all ? "infoless" : "infoall"}" data-c="${code}" style="width:100%;margin-top:8px">${all ? "Weniger anzeigen" : `Gesamten Verlauf anzeigen (${hist.length})`}</button>` : ""}</div>
     <div class="card"><h3 style="margin-top:0">Kurve</h3>
       <canvas id="chart2" style="height:200px"></canvas>
@@ -449,18 +505,18 @@ function openInfo(code, all = false) {
 
 // ------------------------------------------------------------------ Aktionen
 function newEntry(code) {
-  const sg = suggest(code, "", null, S.draft?.id);
-  let sets = [];
-  if (sg) {
-    const lastSets = sg.last.e.s.filter((x) => !x.d);
-    sets = lastSets.map((x) => ({ r: x.r, w: sg.w ?? x.w, d: false }));
-  }
-  if (!sets.length) sets = [0, 1, 2].map(() => ({ r: 12, w: null, d: false }));
+  // Saetze x Wiederholungen aus dem Standard-Volumen der Einheit, Gewicht aus dem Vorschlag (sonst zuletzt verwendet)
+  const sg = suggest(code, "", null, S.draft?.id), v = volOf(S.draft);
+  const w = sg ? (sg.w ?? mainW(sg.last.e)) : null;
+  const sets = Array.from({ length: v.n }, () => ({ r: v.r, w, d: false }));
   const e = { c: code, v: "", b: sg?.last.e.b ?? null, q: "unrated", h: 0, u: 0, t: 0, s: sets };
   if (sg?.last.e.v) e.v = sg.last.e.v;
   Object.defineProperty(e, "_sg", { value: sg, enumerable: false, writable: true });
   return e;
 }
+const setOpen = (e, on) => Object.defineProperty(e, "_open", { value: on, enumerable: false, writable: true, configurable: true });
+function openOnly(d) { if (d) d.entries.forEach((x, k) => setOpen(x, k === d.entries.length - 1)); S.headOpen = false; }
+function showEntry(i) { const c = document.querySelector(`.ecard[data-i="${i}"]`); if (c) c.scrollIntoView({ block: "start", behavior: "smooth" }); }
 function refreshSg(e) {
   const sg = suggest(e.c, e.v, e.b, S.draft.id);
   Object.defineProperty(e, "_sg", { value: sg, enumerable: false, writable: true });
@@ -476,10 +532,15 @@ document.addEventListener("click", async (ev) => {
     case "start": {
       const date = $("#newDate").value || today();
       const ex = S.sessions.find((s) => s.date === date && s.src === "app");
-      S.draft = ex || { id: uid(), date, caf: newCaf, heat: 0, note: "", src: "app", entries: [] };
-      await metaSet("draft", S.draft.id); persistDraft(); break;
+      S.draft = ex || { id: uid(), date, caf: newCaf, heat: 0, note: "", src: "app", vol: { ...newVol }, entries: [] };
+      openOnly(S.draft); newDate = ""; newVol = { ...DEF_VOL }; await metaSet("draft", S.draft.id); persistDraft(); break;
     }
-    case "open": await flushDraft(); S.draft = S.sessions.find((s) => s.id === t.dataset.id); S.tab = "train"; await metaSet("draft", S.draft.id); break;
+    case "open": await flushDraft(); S.draft = S.sessions.find((s) => s.id === t.dataset.id); openOnly(S.draft); S.tab = "train"; await metaSet("draft", S.draft.id); break;
+    case "nvol": newVol[t.dataset.k] = Math.max(1, newVol[t.dataset.k] + +t.dataset.d); break;
+    case "dvol": d.vol = { ...volOf(d) }; d.vol[t.dataset.k] = Math.max(1, d.vol[t.dataset.k] + +t.dataset.d); persistDraft(); break;
+    case "head": S.headOpen = !S.headOpen; break;
+    case "toggle": { const was = e._open; d.entries.forEach((x) => setOpen(x, false)); setOpen(e, !was); S.headOpen = false; render(); if (!was) showEntry(i); return; }
+    case "histlist": openHistList(t.dataset.c); return;
     case "finish": await flushDraft(); S.draft = null; await metaSet("draft", null); render(); syncGitHub(); return;
     case "ghconnect": {
       const m = $("#ghMsg"); m.textContent = "Prüfe Zugang …";
@@ -510,7 +571,10 @@ document.addEventListener("click", async (ev) => {
     case "infoall": openInfo(t.dataset.c, true); return;
     case "infoless": openInfo(t.dataset.c, false); return;
     case "close": closeSheet(); return;
-    case "addex": { const ne = newEntry(t.dataset.c); d.entries.push(ne); closeSheet(); persistDraft(); break; }
+    case "addex": {   // neue Uebung unten anhaengen, die anderen einklappen
+      const ne = newEntry(t.dataset.c); d.entries.forEach((x) => setOpen(x, false)); setOpen(ne, true); d.entries.push(ne);
+      S.headOpen = false; closeSheet(); persistDraft(); render(); showEntry(d.entries.length - 1); return;
+    }
     case "delentry": if (await askConfirm("Übung entfernen?", `<b>${esc(exName(e.c))}</b> wird aus dieser Einheit entfernt, samt aller eingetragenen Sätze.`, "Entfernen")) { d.entries.splice(i, 1); persistDraft(); } else return; break;
     case "wminus": case "wplus": {
       const step = S.ex[e.c]?.step || 2.5, old = mainW(e) ?? 0, nw = Math.max(0, +(old + (a === "wplus" ? step : -step)).toFixed(2));
@@ -540,6 +604,7 @@ document.addEventListener("click", async (ev) => {
 
 document.addEventListener("input", (ev) => {
   const t = ev.target;
+  if (t.id === "newDate") { newDate = t.value; return; }
   if (t.id === "pickQ") { S.pick.q = t.value; renderPickGrid(); return; }
   if (t.id === "dDate") { S.draft.date = t.value; persistDraft(); return; }
   if (t.id === "dNote") { S.draft.note = t.value; persistDraft(); return; }
@@ -597,7 +662,7 @@ matchMedia("(prefers-color-scheme:dark)").addEventListener("change", () => { LOO
     for (const s of S.sessions) if (s.entries.some((e) => e.c === "99")) {
       s.entries.forEach((e) => { if (e.c === "99") e.c = "09"; }); s.mod = Date.now(); await dbPut(s); await metaSet("gh_pending", true);
     }
-    const id = await metaGet("draft"); if (id) S.draft = S.sessions.find((s) => s.id === id) || null;
+    const id = await metaGet("draft"); if (id) { S.draft = S.sessions.find((s) => s.id === id) || null; openOnly(S.draft); }
     GH.init({ get: metaGet, set: metaSet });
     S.gh = { repo: await GH.repo(), last: await metaGet("gh_last"), msg: "" };
     render();
