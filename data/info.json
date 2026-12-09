@@ -1,7 +1,7 @@
 {
 "01": {"g": ["Brust", "Arme", "Schultern"], "i": "🏋️", "p": "Brustmuskel (Pectoralis major)", "s": "vorderer Schultermuskel, Trizeps", "t": "Rücken fest an die Lehne, Schulterblätter leicht zusammen. Gleichmäßig drücken, Ellbogen am Ende nicht komplett durchstrecken, kontrolliert zurückführen."},
 "02": {"g": ["Brust", "Schultern"], "i": "🦋", "p": "Brustmuskel (Pectoralis major), Fokus innere Brust", "s": "vorderer Schultermuskel", "t": "Ellbogen leicht gebeugt lassen, die Arme in einem Bogen zusammenführen und die Brust anspannen. Nicht in die Dehnung fallen lassen."},
-"03": {"g": ["Rücken", "Arme"], "i": "🚣", "p": "mittlerer Rücken (Rhomboiden, Latissimus, Trapez)", "s": "Bizeps, hinterer Schultermuskel", "t": "Brust raus, Rücken gerade. Ellbogen eng am Körper nach hinten ziehen, Schulterblätter zusammenführen, kontrolliert zurück."},
+"03": {"g": ["Rücken", "Arme", "Schultern"], "i": "🚣", "p": "mittlerer Rücken (Rhomboiden, Latissimus, Trapez)", "s": "Bizeps, hinterer Schultermuskel", "t": "Brust raus, Rücken gerade. Ellbogen eng am Körper nach hinten ziehen, Schulterblätter zusammenführen, kontrolliert zurück."},
 "3A": {"g": ["Rücken", "Schultern", "Arme"], "i": "🚣", "p": "oberer und mittlerer Rücken (Trapez, Rhomboiden)", "s": "hinterer Schultermuskel, Bizeps", "t": "Brust am Polster lassen, Ellbogen nach hinten führen und die Schulterblätter zusammenziehen. Kein Schwung."},
 "4A": {"g": ["Schultern", "Rücken"], "i": "🦅", "p": "hinterer Schultermuskel", "s": "oberer Rücken (Rhomboiden, Trapez)", "t": "Arme fast gestreckt nach hinten öffnen, Schulterblätter zusammenführen. Kein Schwung, Schultern unten lassen."},
 "5A": {"g": ["Rücken", "Arme"], "i": "🧗", "p": "breiter Rückenmuskel (Latissimus)", "s": "Bizeps, hinterer Schultermuskel", "t": "Zug senkrecht von oben zur Brust, Schulterblätter zuerst nach unten. Nicht mit dem Oberkörper schwingen."},
@@ -11,6 +11,7 @@
 "08": {"g": ["Beine", "Po"], "i": "↔️", "p": "seitliches Gesäß (Gluteus medius/minimus)", "s": "Spannmuskel der Oberschenkelfaszie", "t": "Aufrecht sitzen, Knie kontrolliert nach außen drücken, kurz halten, langsam zurück."},
 "08V": {"g": ["Beine", "Po"], "i": "↔️", "p": "Gesäß (stärker großer Gesäßmuskel)", "s": "seitliches Gesäß", "t": "Wie Abduktion, aber mit nach vorn geneigtem Oberkörper. Das verschiebt die Belastung stärker auf den großen Gesäßmuskel."},
 "09": {"g": ["Beine"], "i": "➡️⬅️", "p": "Oberschenkelinnenseite (Adduktoren)", "s": "", "t": "Aufrecht sitzen, Beine kontrolliert zusammenführen, nicht mit Schwung zusammenschlagen lassen."},
+"12": {"g": ["Rücken", "Po", "Beine"], "p": "unterer Rücken (Rückenstrecker)", "s": "Gesäß, Beinbeuger", "t": "Hüfte liegt knapp über dem Polster, Füße unter der Rolle. Mit geradem Rücken langsam nach vorn absenken und kontrolliert bis zur Verlängerung der Beine aufrichten, nicht ins Hohlkreuz überstrecken. Schwerer mit einer Hantelscheibe vor der Brust."},
 "13": {"g": ["Rücken", "Po", "Beine"], "i": "🧘", "p": "unterer Rücken (Rückenstrecker)", "s": "Gesäß, Beinbeuger", "t": "Mit geradem Rücken aufrichten, nicht ins Hohlkreuz überstrecken. Langsam senken."},
 "14": {"g": ["Beine"], "i": "🦵", "p": "Oberschenkelvorderseite (Quadrizeps)", "s": "", "t": "Beine bis knapp vor der Streckung heben, oben kurz halten, langsam senken. Rücken an der Lehne lassen."},
 "14h": {"g": ["Po", "Beine"], "i": "🍑", "p": "Gesäß", "s": "Beinbeuger, unterer Rücken", "t": "Hüfte kontrolliert heben, oben das Gesäß anspannen, nicht ins Hohlkreuz drücken."},
@@ -32,7 +33,7 @@
 "HSaoc": {"g": ["Bauch"], "i": "🍫", "p": "schräge Bauchmuskeln", "s": "gerader Bauchmuskel", "t": "Seitlich einrollen, Bewegung aus dem Rumpf, nicht aus den Armen."},
 "HSscr": {"g": ["Beine"], "i": "🦶", "p": "Waden (Zwillingswadenmuskel)", "s": "Soleus", "t": "Stehend: volle Dehnung unten, hoch auf die Fußballen, kurz halten."},
 "HSlat": {"g": ["Rücken", "Arme"], "i": "⬇️", "p": "breiter Rückenmuskel (Latissimus)", "s": "Bizeps, hinterer Schultermuskel", "t": "Ellbogen nach unten ziehen, Schulterblätter zuerst senken. Oberkörper ruhig halten, kontrolliert zurückführen."},
-"HSillr": {"g": ["Rücken", "Arme"], "i": "🚣", "p": "breiter Rückenmuskel (Latissimus), mittlerer Rücken", "s": "Bizeps, hinterer Schultermuskel", "t": "Brust am Polster lassen, Griffe nah am Körper nach hinten ziehen. Beide Arme arbeiten unabhängig, auf gleichmäßigen Zug achten."},
+"HSillr": {"g": ["Rücken", "Arme", "Schultern"], "i": "🚣", "p": "breiter Rückenmuskel (Latissimus), mittlerer Rücken", "s": "Bizeps, hinterer Schultermuskel", "t": "Brust am Polster lassen, Griffe nah am Körper nach hinten ziehen. Beide Arme arbeiten unabhängig, auf gleichmäßigen Zug achten."},
 "HS110": {"g": [], "i": "❓", "p": "noch nicht bekannt", "s": "", "t": "Gerätename ist noch offen."},
 "HSsp": {"g": ["Schultern", "Arme"], "i": "🏋️", "p": "Schultern (Deltoideus)", "s": "Trizeps, oberer Brustmuskel", "t": "Aufrecht sitzen, kontrolliert nach oben drücken, nicht ins Hohlkreuz."},
 "BENCH": {"g": ["Brust", "Arme", "Schultern"], "i": "🏋️", "p": "Brustmuskel (Pectoralis major)", "s": "vorderer Schultermuskel, Trizeps", "t": "Schulterblätter zusammen, Füße fest am Boden, Stange kontrolliert zur Brust senken und gerade hochdrücken. Gewicht = Stange + beide Seiten."},
@@ -44,6 +45,7 @@
 "BODYSQUAT": {"g": ["Beine", "Po"], "i": "🧎", "p": "Oberschenkelvorderseite, Gesäß", "s": "Beinbeuger, Rumpf", "t": "Knie folgen den Füßen, Rücken gerade, Gewicht auf der ganzen Fußsohle."},
 "SITUPS": {"g": ["Bauch"], "i": "🤸", "p": "gerader Bauchmuskel", "s": "Hüftbeuger", "t": "Aus dem Bauch aufrollen, nicht am Nacken ziehen."},
 "CRUNCH_NEG": {"g": ["Bauch"], "i": "🔻", "p": "gerader Bauchmuskel", "s": "", "t": "Negativ: langsam kontrolliert ablassen, Spannung im Bauch halten."},
+"DRAGONFLAG": {"g": ["Bauch"], "p": "gerader Bauchmuskel", "s": "schräge Bauchmuskeln, Hüftbeuger, Rücken (Latissimus)", "t": "Auf der Bank liegen und hinter dem Kopf festhalten. Den Körper von den Schultern bis zu den Füßen gestreckt anheben und langsam absenken, ohne die Hüfte einknicken zu lassen. Anfänger: Beine angewinkelt oder nur die Absenkphase."},
 "SQUAT_GUIDED": {"g": ["Beine", "Po"], "i": "🏋️", "p": "Oberschenkelvorderseite, Gesäß", "s": "Beinbeuger, Rumpf", "t": "Fußstellung schulterbreit, Knie folgen den Füßen, tief genug, ohne dass der Rücken rund wird."},
 "DEADLIFT": {"g": ["Rücken", "Po", "Beine"], "i": "🏗️", "p": "unterer Rücken, Gesäß, Beinbeuger", "s": "Trapez, Unterarme", "t": "Rücken neutral, Stange nah am Körper, aus Hüfte und Beinen aufrichten."},
 "DB_CURL": {"g": ["Arme"], "i": "💪", "p": "Bizeps", "s": "Oberarmmuskel, Unterarm", "t": "Oberarme am Körper, ohne Schwung curlen, oben anspannen."},
@@ -55,7 +57,7 @@
 "CABLE_CHEST": {"g": ["Brust", "Schultern"], "i": "🪢", "p": "Brustmuskel", "s": "vorderer Schultermuskel", "t": "Arme in einem Bogen vor der Brust zusammenführen, Ellbogen leicht gebeugt."},
 "CABLE_BI": {"g": ["Arme"], "i": "🪢", "p": "Bizeps", "s": "Oberarmmuskel", "t": "Oberarme am Körper, kontrolliert curlen, ohne Schwung."},
 "CABLE_SHO": {"g": ["Schultern"], "i": "🪢", "p": "Schultern", "s": "", "t": "Kontrolliert und ohne Schwung bewegen, Schultern unten."},
-"CABLE_ROW": {"g": ["Rücken", "Arme"], "i": "🪢", "p": "mittlerer Rücken", "s": "Bizeps, hinterer Schultermuskel", "t": "Aufrecht bleiben, Ellbogen nach hinten ziehen, Schulterblätter zusammen."},
+"CABLE_ROW": {"g": ["Rücken", "Arme", "Schultern"], "i": "🪢", "p": "mittlerer Rücken", "s": "Bizeps, hinterer Schultermuskel", "t": "Aufrecht bleiben, Ellbogen nach hinten ziehen, Schulterblätter zusammen."},
 "CABLE_UNSPEC": {"g": [], "i": "❓", "p": "nicht näher bezeichnet", "s": "", "t": "Eintrag aus den alten Notizen ohne genaue Übung."},
 "PHYSIO_SHO": {"g": ["Schultern"], "i": "🩹", "p": "Schulter (Physio-Übung)", "s": "Rotatorenmanschette", "t": "Langsam und kontrolliert nach Anweisung der Physiotherapie, ohne Schmerz."}
 }

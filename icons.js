@@ -29,7 +29,9 @@
   I.abd = () => E([[32, 18], [32, 38]], 10) + front() + F([[29, 40], [19, 44], [17, 57]]) + F([[35, 40], [45, 44], [47, 57]]) + E([[10, 42], [10, 56]], 4) + E([[54, 42], [54, 56]], 4) + arrow(13, 50, 6, 50) + arrow(51, 50, 58, 50);
   I.add = () => E([[32, 18], [32, 38]], 10) + front() + F([[29, 40], [19, 44], [17, 57]]) + F([[35, 40], [45, 44], [47, 57]]) + E([[24, 44], [24, 56]], 4) + E([[40, 44], [40, 56]], 4) + arrow(6, 50, 12, 50) + arrow(58, 50, 52, 50);
   I.backext = () => E([[8, 58], [58, 58]], 2) + E([[12, 56], [24, 44]], 4) + E([[26, 40], [36, 34]], 6) + F([[28, 38], [14, 47]]) + F([[28, 38], [43, 29]], 7) + H(50, 27) + E([[10, 44], [20, 38]], 0.1);
-  I.legext = () => { const s = seat(12); return s.eq + H(s.tx, 12) + F([[s.tx, 19], [s.tx, 39]], 7) + F([[s.tx, 39], [s.tx + 15, 41]]) + F([[s.tx + 15, 41], [s.tx + 30, 32]]) + E([[s.tx + 26, 30], [s.tx + 34, 36]], 4.5) + arrow(s.tx + 24, 47, s.tx + 34, 42); };
+  I.hyperext = () => E([[10, 58], [40, 58]], 2) + E([[14, 56], [33, 40]], 3) + E([[27, 35], [37, 44]], 6) + C(15, 51, 3.5) + F([[18, 53], [32, 39]]) + F([[32, 39], [45, 26]], 7) + H(50, 21) + F([[36, 33], [42, 36]], 4);
+  I.dragonflag = () => E([[6, 48], [44, 48]], 5) + E([[10, 52], [10, 58]], 3) + E([[40, 52], [40, 58]], 3) + H(16, 41, 4.3) + F([[21, 40], [12, 29], [5, 45]], 4) + F([[22, 41], [36, 28]], 7) + F([[35, 28], [55, 11]]);
+  I.legext =() => { const s = seat(12); return s.eq + H(s.tx, 12) + F([[s.tx, 19], [s.tx, 39]], 7) + F([[s.tx, 39], [s.tx + 15, 41]]) + F([[s.tx + 15, 41], [s.tx + 30, 32]]) + E([[s.tx + 26, 30], [s.tx + 34, 36]], 4.5) + arrow(s.tx + 24, 47, s.tx + 34, 42); };
   I.curlseat = () => { const s = seat(12); return s.eq + body(s.tx, 42) + F([[s.tx, 21], [s.tx + 6, 31], [s.tx + 14, 22]]) + E([[s.tx + 8, 36], [s.tx + 20, 36]], 4) + arrow(s.tx + 20, 28, s.tx + 22, 18); };
   I.legcurl = () => { const s = seat(12); return s.eq + H(s.tx, 12) + F([[s.tx, 19], [s.tx, 39]], 7) + F([[s.tx, 39], [s.tx + 17, 40]]) + F([[s.tx + 17, 40], [s.tx + 9, 54]]) + E([[s.tx + 8, 56], [s.tx + 20, 56]], 4); };
   I.legcurllie = () => E([[6, 46], [50, 46]], 5) + E([[10, 52], [10, 58]], 3) + E([[46, 52], [46, 58]], 3) + H(8, 36) + F([[13, 41], [30, 41]], 7) + F([[30, 41], [43, 41]]) + F([[43, 41], [50, 28]]) + E([[48, 24], [56, 32]], 4.5);
@@ -80,7 +82,7 @@
   I.navsettings = () => [[14, 42], [32, 20], [50, 38]].map(([y, x]) => E([[8, y], [56, y]], 4) + H(x, y, 7)).join("");
 
   const MAP = { "01": "chest", "02": "fly", "03": "row", "3A": "row", "4A": "revfly", "5A": "lat", "05": "lat", "06": "shoulderpress", "19": "pullup", "07": "legpress", "08": "abd", "08V": "abd", "09": "add",
-    "13": "backext", "14": "legext", "14h": "hipthrust", "15": "legcurl", "15A": "legcurllie", "18": "calfseat", "21": "lateral", "22": "curlseat", "24": "crunch", "120": "rotation",
+    "12": "hyperext", DRAGONFLAG: "dragonflag", "13": "backext", "14": "legext", "14h": "hipthrust", "15": "legcurl", "15A": "legcurllie", "18": "calfseat", "21": "lateral", "22": "curlseat", "24": "crunch", "120": "rotation",
     S1A: "tripush", S1B: "tripush", S1C: "triover", HSgd: "hipthrust", HSsb: "curlseat", HSsd: "seatdips", HSaoc: "crunch", HSscr: "calfstand", HSsp: "shoulderpress", HSlat: "lat", HSillr: "row",
     BENCH: "bench", INCLINE_GUIDED: "incline", PULLUP: "pullup", DIPS: "dips", LEGRAISE: "legraise", PUSHUP: "pushup", BODYSQUAT: "squat", SITUPS: "situp",
     CRUNCH_NEG: "situp", SQUAT_GUIDED: "squatsmith", DEADLIFT: "deadlift", DB_CURL: "curl", BB_CURL: "curl", DB_LATRAISE: "lateral", DB_REVFLY: "revfly",
