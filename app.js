@@ -3,8 +3,9 @@
 
 // Versionen: bei jeder veroeffentlichten Aenderung hochzaehlen, zusammen mit CACHE in sw.js (0.11 = fitness-v11).
 // Die erste fertige Fassung wird 1.0.
-const VERSION = "0.11";
+const VERSION = "0.12";
 const CHANGES = [
+  ["0.12", "09.12.2026", "Übersicht nach „Fertig“, alle Einheiten unter „Zuletzt“, Historie als Sätze × Wdh × Gewicht mit Bewertungsfilter, Bestwerte und Kurven aus echten Gewichten statt 1RM, Seilzug in 2,5-kg-Schritten, Rückenstreckung (Hyperextensions)"],
   ["0.11", "09.12.2026", "Übungen klappen ein, letzte drei Male je Übung, Standard-Volumen pro Einheit, neue Übungen Dragon Flag und Hyperextensions, Versionsanzeige"],
   ["0.10", "08.12.2026", "Bewertungszeichen schlicht und einfarbig: Bizeps, schwitzendes Gesicht, Kreuz"],
   ["0.9", "08.12.2026", "Erster Entwurf neuer Bewertungszeichen"],
@@ -96,13 +97,8 @@ function exStats(code) {
   const since = last ? daysBetween(last, t) : null;
   return { n: ds.length, last, since };
 }
-// Kurzform "75 kg 3×8" einer Uebungszeile
-function volLine(e) {
-  const w = e.s.filter((x) => !x.d); const t = topSet(e);
-  const rr = [...new Set(w.map((x) => x.r))]; const r = rr.length === 1 ? rr[0] : w.map((x) => x.r ?? "?").join("/");
-  const drops = e.s.length - w.length;
-  return `${t ? fmt(t.w) + " kg" : (S.ex[e.c]?.load === "bodyweight" ? "Körpergew." : "–")} ${w.length}×${r}${drops ? ` +${drops} Drop` : ""}`;
-}
+// Kurzform einer Uebungszeile, einheitlich Saetze x Wiederholungen x Gewicht (siehe volShort)
+const volLine = (e) => volShort(e);
 const shortDate = (iso) => { const [y, m, d] = iso.split("-"); return `${d}.${m}.${y.slice(2)}`; };
 
 const exList = () => Object.values(S.ex);
@@ -167,7 +163,7 @@ async function flushDraft() {   // ausstehende Aenderung sofort schreiben
 function render() {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.tab));
   const m = $("#main");
-  if (S.tab === "train") { $("#title").textContent = S.draft ? `Training ${dDE(S.draft.date)}` : "Training"; m.innerHTML = S.draft ? viewDraft() : viewStart(); }
+  if (S.tab === "train") { $("#title").textContent = S.draft ? `Training ${dDE(S.draft.date)}${S.review ? " ✓" : ""}` : "Training"; m.innerHTML = S.draft ? viewDraft() : viewStart(); }
   else if (S.tab === "hist") { $("#title").textContent = "Verlauf"; m.innerHTML = S.detail ? viewExDetail(S.detail) : viewHist(); if (S.detail) drawChart(S.detail); }
   else if (S.tab === "settings") { $("#title").textContent = "Einstellungen"; m.innerHTML = viewSettings(); }
   else { $("#title").textContent = "Daten"; m.innerHTML = viewData(); }
@@ -182,7 +178,13 @@ function viewStart() {
     <h3>Standard-Volumen (Sätze × Wiederholungen)</h3>${volUi(newVol, "nvol")}
     <p class="mut" style="margin:4px 0 0">Vorschlag für jede Übung dieser Einheit, lässt sich je Übung ändern.</p>
     <h3>&nbsp;</h3><button class="b pri" data-act="start" style="width:100%">Training starten</button></div>
-    ${recent.length ? `<div class="card"><h2>Zuletzt</h2><div class="list">${recent.map(sessionRow).join("")}</div></div>` : ""}`;
+    ${recent.length ? `<div class="card"><h2>Zuletzt</h2><div class="list">${recent.map(sessionRow).join("")}</div>
+      ${S.sessions.length > 3 ? `<button class="more" data-act="allsessions">mehr … (alle ${S.sessions.length} Einheiten)</button>` : ""}</div>` : ""}`;
+}
+function openAllSessions() {
+  const l = [...S.sessions].sort((a, b) => b.date.localeCompare(a.date));
+  openSheet(`<div class="row sp"><h2 style="margin:0">Alle Einheiten</h2><button class="chip" data-act="close">✕</button></div>
+    <p class="mut">${l.length} Einheiten, neueste zuerst</p><div class="card list">${l.map(sessionRow).join("")}</div>`);
 }
 let newCaf = 0, newVol = { n: 3, r: 10 }, newDate = "";   // Eingaben der Startseite bis "Training starten"
 const DEF_VOL = { n: 3, r: 10 };
@@ -213,8 +215,12 @@ function viewDraft() {
     <h3>Notiz zur Einheit</h3><input id="dNote" value="${esc(d.note)}" placeholder="z. B. Hungerast, Erkältung, wenig Schlaf"></div>`
     : `<button class="strip head" data-act="head" aria-expanded="false"><span class="st-n">${dDE(d.date)}</span>
        <span class="st-v">${v.n}×${v.r} · Koffein ${d.caf} mg${d.heat ? " · " + sym("heat", 18) : ""}${d.note ? " · " + esc(d.note) : ""}</span><span class="chev">▾</span></button>`;
+  const list = d.entries.map((e, i) => (e._open ? viewEntry(e, i) : entryStrip(e, i))).join("");
+  // nach "Fertig": Uebersicht der Einheit, alles zugeklappt; Antippen eines Streifens bearbeitet weiter
+  if (S.review) return `<div class="hint">Training gespeichert. Tippe auf eine Übung, um sie noch zu ändern.</div>${head}${list}
+    <button class="b pri" data-act="newtrain" style="width:100%;margin:2px 0 10px">Neues Training</button>`;
   return `${head}
-    ${d.entries.map((e, i) => (e._open ? viewEntry(e, i) : entryStrip(e, i))).join("")}
+    ${list}
     <button class="b pri" data-act="pick" style="width:100%;margin:2px 0 10px">+ Übung hinzufügen</button>
     <div class="row"><button class="b" data-act="finish" style="flex:1">Fertig</button>
     <button class="b red" data-act="delsession">Einheit löschen</button></div>`;
@@ -223,7 +229,7 @@ function viewDraft() {
 function volShort(e) {
   const w = e.s.filter((x) => !x.d), t = topSet(e), drops = e.s.length - w.length;
   const rr = [...new Set(w.map((x) => x.r))]; const r = rr.length === 1 ? (rr[0] ?? "?") : w.map((x) => x.r ?? "?").join("/");
-  const kg = t ? `${fmt(t.w)} kg` : (S.ex[e.c]?.load === "bodyweight" ? "Körpergew." : "– kg");
+  const kg = t ? `${fmt(t.w, 2)} kg` : (S.ex[e.c]?.load === "bodyweight" ? "Körpergew." : "– kg");
   return `${w.length}×${r} × ${kg}${drops ? ` +${drops} Drop` : ""}`;
 }
 function entryStrip(e, i) {
@@ -233,25 +239,39 @@ function entryStrip(e, i) {
     <span class="st-v">${esc(volShort(e))}</span><span class="st-q">${rateIcon(e.q, 22, true)}</span><span class="chev">▾</span></button>`;
 }
 // letzte Male einer Uebung als Tabelle
-const histRows = (l) => `<table class="hist">${l.map((h) => `<tr><td>${dDE(h.date)}</td><td>${esc(volLine(h.e))}${h.e.v ? ` <span class="tag">${esc(h.e.v)}</span>` : ""}${h.e.b != null ? ` <span class="tag">▪${h.e.b}</span>` : ""}</td><td>${rateIcon(h.e.q, 22, true)}</td></tr>`).join("")}</table>`;
+const histRows = (l) => l.length ? `<table class="hist">${l.map((h) => `<tr><td>${dDE(h.date)}</td><td>${esc(volShort(h.e))}${h.e.v ? ` <span class="tag">${esc(h.e.v)}</span>` : ""}${h.e.b != null ? ` <span class="tag">▪${h.e.b}</span>` : ""}</td><td>${rateIcon(h.e.q, 22, true)}</td></tr>`).join("")}</table>`
+  : '<p class="mut" style="margin:6px 0">Keine Einheit mit dieser Bewertung.</p>';
+// Filter der Historie nach Bewertung (S.hf); gilt fuer "Letzte Male", die ganze Liste und die Info-Seite
+const hfOk = (h) => !S.hf || h.e.q === S.hf;
+const hfBar = () => `<div class="row hf"><span class="mut">Nur:</span>${Object.entries(RATING).map(([k, [t, c]]) => `<button class="chip ${c} ${S.hf === k ? "on" : ""}" data-act="hf" data-v="${k}" aria-pressed="${S.hf === k}" aria-label="nur ${t}" title="nur ${t}">${rateIcon(k, 20)}</button>`).join("")}</div>`;
 function openHistList(code) {
-  const l = exHistory(code, S.draft?.id);
+  const all = exHistory(code, S.draft?.id), l = all.filter(hfOk);
+  S.sheet = { kind: "hist", code };
   openSheet(`<div class="row sp"><h2 style="margin:0">${esc(exName(code))}</h2><button class="chip" data-act="close">✕</button></div>
-    <p class="mut">${l.length} Einheiten, neueste zuerst</p><div class="card">${histRows(l)}</div>`);
+    <p class="mut">${S.hf ? `${l.length} von ${all.length}` : all.length} Einheiten, neueste zuerst</p>${hfBar()}<div class="card" style="margin-top:8px">${histRows(l)}</div>`);
+}
+// schwerste Einheit mit Bewertung q (Gewicht, bei Gleichstand mehr Wiederholungen)
+function bestWith(hl, q) {
+  let b = null;
+  for (const h of hl) if (h.e.q === q) { const t = topSet(h.e); if (t && (!b || t.w > b.t.w || (t.w === b.t.w && (t.r || 0) > (b.t.r || 0)))) b = { h, t }; }
+  return b;
 }
 
 function viewEntry(e, i) {
   const ex = S.ex[e.c] || { name: e.c, load: "stack", step: 2.5 };
   const hl = exHistory(e.c, S.draft.id);
   const sg = e._sg;
-  const best = (() => { const hs = hl.map((x) => e1rm(x.e)).filter(Boolean); return hs.length ? Math.max(...hs) : null; })();
-  const cur = e1rm(e);
+  const fl = hl.filter(hfOk);
+  // Bestwerte aus echten Einheiten (sauber / Limit) statt geschaetztem 1RM; nicht bei Koerpergewicht/entlasteter Maschine
+  const bw = ex.load === "bodyweight", bc = bw ? null : bestWith(hl, "clean"), bl = bw ? null : bestWith(hl, "limit");
+  const cw = mainW(e), rec = bc && cw != null && cw > bc.t.w && e.q !== "failed";
+  const bestTxt = (b, k) => b ? `<div>Bestwert ${rateIcon(k, 18)} ${RATING[k][0]}: <b>${esc(volShort(b.h.e))}</b> (${dDE(b.h.date)})</div>` : "";
   return `<div class="card ecard" data-i="${i}" style="--c:${gColor(groupsOf(e.c)[0] || "Alle")}">
    <div class="row sp" style="flex-wrap:nowrap"><button class="fold" data-act="toggle" data-i="${i}" aria-expanded="true"><span class="eicon">${iconOf(e.c, 40)}</span><h2 style="margin:0">${esc(ex.name)} ${ex.unnamed ? '<span class="tag">Name offen</span>' : ""}</h2><span class="chev">▴</span></button>
    <div class="row" style="flex-wrap:nowrap"><button class="inf2" data-act="infoex" data-c="${e.c}" aria-label="Info">i</button><button class="chip" data-act="delentry" data-i="${i}" aria-label="entfernen">✕</button></div></div>
    <div class="mut">${e.c}${e.v ? " · " + e.v : ""}${ex.step ? " · Stufe " + fmt(ex.step) + " kg" : ""}</div>
-   ${hl.length ? `<div class="hint"><b>Letzte Male</b>${histRows(hl.slice(0, 3))}
-     ${hl.length > 3 ? `<button class="more" data-act="histlist" data-c="${e.c}">mehr … (${hl.length - 3} weitere)</button>` : ""}
+   ${hl.length ? `<div class="hint"><div class="row sp"><b>Letzte Male</b>${hfBar()}</div>${histRows(fl.slice(0, 3))}
+     ${fl.length > 3 ? `<button class="more" data-act="histlist" data-c="${e.c}">mehr … (${fl.length - 3} weitere)</button>` : ""}
      ${sg && sg.text ? `<div style="margin-top:6px"><b>Vorschlag:</b> ${sg.w != null ? fmt(sg.w) + " kg " : ""}(${esc(sg.text)})</div>` : ""}</div>` : '<div class="hint">Noch nie gemacht.</div>'}
    <div class="row" style="justify-content:center;margin:6px 0"><button class="chip" data-act="wminus" data-i="${i}">−</button>
      <input class="big" inputmode="decimal" data-f="mainw" data-i="${i}" value="${mainW(e) ?? ""}" placeholder="kg">
@@ -262,7 +282,7 @@ function viewEntry(e, i) {
      <button class="chip" data-act="delset" data-i="${i}" data-j="${j}">−</button></div>`).join("")}
    <div class="row"><button class="chip" data-act="addset" data-i="${i}">+ Satz</button><button class="chip" data-act="adddrop" data-i="${i}">+ Dropsatz</button></div>
    <h3>Bewertung</h3><div class="row">${Object.entries(RATING).map(([k, [t, c]]) => `<button class="chip ${c} ${e.q === k ? "on" : ""}" data-act="rate" data-i="${i}" data-v="${k}" aria-pressed="${e.q === k}">${rateIcon(k)} ${t}</button>`).join("")}</div>
-   ${cur ? `<div class="mut" style="margin-top:6px">geschätztes 1RM ${fmt(cur)} kg${best ? ` · bisheriger Bestwert ${fmt(best)} kg${cur > best ? ` ${sym("trophy")} neuer Rekord` : ""}` : ""}</div>` : ""}
+   ${bc || bl ? `<div class="mut best">${bestTxt(bc, "clean")}${bestTxt(bl, "limit")}${rec ? `<div class="rec">${sym("trophy")} neuer Rekord: ${fmt(cw)} kg</div>` : ""}</div>` : ""}
    <details ${e.b != null || e.h || e.x || e.u || e.t || e.v ? "open" : ""}><summary class="mut" style="margin-top:8px">Details (Band, Variante, Schmerz, Notiz)</summary>
      <h3>Terraband (Anzahl ▪)</h3><div class="row">${[null, 1, 2, 3, 4, 5].map((v) => `<button class="chip ${((e.b ?? null) === v) ? "on" : ""}" data-act="band" data-i="${i}" data-v="${v ?? ""}">${v ?? "kein"}</button>`).join("")}</div>
      ${e.c === "07" ? variantUi(e, i) : ""}
@@ -294,22 +314,26 @@ function viewHist() {
   return tabs + `<div class="card list">${l.map((c) => `<div class="it" data-act="exdetail" data-c="${c}"><div><b>${esc(exName(c))}</b>
     <div class="mut">${c} · ${MG[S.ex[c]?.muscle] || ""}</div></div><span class="tag">${cnt[c]}×</span></div>`).join("")}</div>`;
 }
+// Kurvenpunkte: schwerstes Gewicht je sauber geschaffter Einheit (kein geschaetztes 1RM)
 function exSeries(code) {
   const pts = [];
-  for (const s of S.sessions) for (const e of s.entries) if (e.c === code) { const v = e1rm(e); if (v) pts.push({ date: s.date, v, e }); }
+  if (S.ex[code]?.load === "bodyweight") return pts;
+  for (const s of S.sessions) for (const e of s.entries) if (e.c === code && e.q === "clean") { const t = topSet(e); if (t && t.w > 0) pts.push({ date: s.date, v: t.w, e }); }
   return pts.sort((a, b) => a.date.localeCompare(b.date));
 }
+const setsReps = (e) => volShort(e).split(" × ")[0];
+const CURVE_TXT = `Punkte: schwerstes Gewicht je sauberer Einheit · Linie: Mittel über 5 Einheiten · ${STARDOT} Maximum · ${DIA} beste letzte 6 Monate`;
 function viewExDetail(code) {
   const pts = exSeries(code);
   const mx = pts.length ? pts.reduce((a, b) => (b.v > a.v ? b : a)) : null;
   const cut = new Date(); cut.setMonth(cut.getMonth() - 6); const cutIso = cut.toISOString().slice(0, 10);
   const rec = pts.filter((p) => p.date >= cutIso); const rm = rec.length ? rec.reduce((a, b) => (b.v > a.v ? b : a)) : null;
-  const t = (p) => { const s = topSet(p.e); return s ? `${fmt(s.w)} kg × ${s.r}` : ""; };
+  const t = (p) => setsReps(p.e);
   return `<button class="b" data-act="back">‹ Zurück</button><div class="card" style="margin-top:10px"><h2>${esc(exName(code))}</h2>
     <canvas id="chart"></canvas>
-    <div class="mut">Punkte: geschätztes 1RM je Einheit · Linie: Mittel über 5 Einheiten · ${STARDOT} Maximum · ${DIA} beste letzte 6 Monate</div>
+    <div class="mut">${CURVE_TXT}</div>
     ${mx ? `<p>${STARDOT} <b>Maximum:</b> ${fmt(mx.v)} kg (${dDE(mx.date)}; ${t(mx)})<br>
-    ${rm ? `${DIA} <b>Beste letzte 6 Monate:</b> ${fmt(rm.v)} kg (${dDE(rm.date)}; ${t(rm)}) = ${fmt(rm.v / mx.v * 100, 0)} % des Maximums` : `${DIA} In den letzten 6 Monaten nicht trainiert.`}</p>` : '<p class="mut">Noch keine auswertbaren Daten.</p>'}</div>`;
+    ${rm ? `${DIA} <b>Beste letzte 6 Monate:</b> ${fmt(rm.v)} kg (${dDE(rm.date)}; ${t(rm)}) = ${fmt(rm.v / mx.v * 100, 0)} % des Maximums` : `${DIA} In den letzten 6 Monaten keine saubere Einheit.`}</p>` : '<p class="mut">Noch keine auswertbaren Daten.</p>'}</div>`;
 }
 function drawChart(code, id = "chart") {
   const cv = document.getElementById(id); if (!cv) return;
@@ -422,7 +446,7 @@ function exportCsv() {
 
 // Auswahl-Sheet (Gruppen -> Uebungs-Kacheln), Info-Sheet und Bestaetigungsdialog
 function openSheet(html) { const s = $("#sheet"); s.innerHTML = `<div class="in">${html}</div>`; s.hidden = false; }
-function closeSheet() { $("#sheet").hidden = true; S.pick = null; }
+function closeSheet() { $("#sheet").hidden = true; S.pick = null; S.sheet = null; }
 function groupExercises(g) { return exList().filter((x) => g === "Alle" || groupsOf(x.code).includes(g)).sort(sortEx); }
 
 function askConfirm(title, text, okLabel = "Löschen") {
@@ -452,7 +476,7 @@ function exTile(x, inSession, group) {
     <div class="bd">${inSession ? '<span class="tag dabei">dabei</span>' : ""}${x.unnamed ? '<span class="tag">Name offen</span>' : ""}</div></div>`;
 }
 function renderPick() {
-  const p = S.pick; if (!p) return;
+  const p = S.pick; if (!p) return; S.sheet = null;
   if (!p.group) {
     openSheet(`<div class="row sp"><h2>Muskelgruppe wählen</h2><button class="chip" data-act="close">✕</button></div>
       <div class="grid" style="margin-top:10px">${GROUPS.map((g) => {
@@ -483,22 +507,23 @@ function openInfo(code, all = false) {
   const pts = exSeries(code); const mx = pts.length ? pts.reduce((a, b) => (b.v > a.v ? b : a)) : null;
   const cut = new Date(); cut.setMonth(cut.getMonth() - 6); const ci = cut.toISOString().slice(0, 10);
   const rec = pts.filter((q) => q.date >= ci); const rm = rec.length ? rec.reduce((a, b) => (b.v > a.v ? b : a)) : null;
-  const ts = (q) => { const s = topSet(q.e); return s ? `${fmt(s.w)} kg × ${s.r}` : ""; };
+  const ts = (q) => setsReps(q.e);
   const gs = groupsOf(code), col = gColor(gs[0] || "Alle");
-  const hist = exHistory(code); const shown = all ? hist : hist.slice(0, 6);
+  const hist = exHistory(code).filter(hfOk); const shown = all ? hist : hist.slice(0, 6);
+  S.sheet = { kind: "info", code, all };
   openSheet(`<div class="row sp"><div class="row"><button class="chip" data-act="infoback">‹</button><h2 style="margin:0">${esc(x.name)}</h2></div><button class="chip" data-act="close">✕</button></div>
     <div class="card" style="--c:${col};margin-top:10px"><div class="row" style="flex-wrap:nowrap"><div class="icard">${iconOf(code, 64)}</div>
       <div><div class="mut">${code} · ${esc(MG[x.muscle] || "")}${x.brand ? " · " + ({ fitx: "FitX", hammer_strength: "Hammer Strength", cable: "Seilzug", free_weight: "Hantel/Frei", bodyweight: "Körpergewicht", other: "Sonstiges" }[x.brand] || "") : ""}</div>
       <div>${gs.map((g) => `<span class="tag grp" style="--c:${gColor(g)}">${g}</span>`).join(" ")}</div></div></div></div>
     <div class="card"><h3 style="margin-top:0">Beteiligte Muskeln</h3><p style="margin:4px 0"><b>Haupt:</b> ${esc(inf.p || "–")}</p>${inf.s ? `<p style="margin:4px 0"><b>Zusätzlich:</b> ${esc(inf.s)}</p>` : ""}
       <h3>Ausführung</h3><p style="margin:4px 0">${esc(inf.t || "Noch keine Beschreibung hinterlegt.")}</p></div>
-    <div class="card"><h3 style="margin-top:0">Letzte Einheiten</h3>
-      ${shown.length ? histRows(shown) : '<p class="mut">Noch keine Einheiten.</p>'}
+    <div class="card"><div class="row sp"><h3 style="margin:0">Letzte Einheiten</h3>${hfBar()}</div>
+      ${shown.length || S.hf ? histRows(shown) : '<p class="mut">Noch keine Einheiten.</p>'}
       ${hist.length > 6 ? `<button class="b" data-act="${all ? "infoless" : "infoall"}" data-c="${code}" style="width:100%;margin-top:8px">${all ? "Weniger anzeigen" : `Gesamten Verlauf anzeigen (${hist.length})`}</button>` : ""}</div>
     <div class="card"><h3 style="margin-top:0">Kurve</h3>
-      <canvas id="chart2" style="height:200px"></canvas>
+      <canvas id="chart2" style="height:200px"></canvas><div class="mut">${CURVE_TXT}</div>
       ${mx ? `<p style="margin:6px 0">${STARDOT} <b>Maximum:</b> ${fmt(mx.v)} kg (${dDE(mx.date)}; ${ts(mx)})<br>
-      ${rm ? `${DIA} <b>Beste letzte 6 Monate:</b> ${fmt(rm.v)} kg (${dDE(rm.date)}; ${ts(rm)}) = ${fmt(rm.v / mx.v * 100, 0)} %` : `${DIA} In den letzten 6 Monaten nicht trainiert.`}</p>` : '<p class="mut">Noch keine auswertbaren Daten.</p>'}
+      ${rm ? `${DIA} <b>Beste letzte 6 Monate:</b> ${fmt(rm.v)} kg (${dDE(rm.date)}; ${ts(rm)}) = ${fmt(rm.v / mx.v * 100, 0)} %` : `${DIA} In den letzten 6 Monaten keine saubere Einheit.`}</p>` : '<p class="mut">Noch keine auswertbaren Daten.</p>'}
       <p class="mut" style="margin:4px 0">Typische Gewichtsstufe: ${fmt(x.step)} kg · ${st.n} Einheiten</p></div>`);
   drawChart(code, "chart2");
 }
@@ -525,6 +550,8 @@ function refreshSg(e) {
 document.addEventListener("click", async (ev) => {
   const t = ev.target.closest("[data-act]"); if (!t) return;
   const a = t.dataset.act, i = +t.dataset.i, j = +t.dataset.j, v = t.dataset.v, d = S.draft, e = d?.entries[i];
+  // in der Uebersicht nach "Fertig": Antippen eines Streifens nimmt die Einheit wieder in Bearbeitung
+  if (S.review && d && (a === "toggle" || a === "head")) { S.review = false; await metaSet("draft", d.id); }
   switch (a) {
     case "tab": S.tab = t.dataset.tab; S.detail = null; break;
     case "design": case "mode": LOOK.set(a, v); LOOK.apply(); break;
@@ -535,13 +562,23 @@ document.addEventListener("click", async (ev) => {
       S.draft = ex || { id: uid(), date, caf: newCaf, heat: 0, note: "", src: "app", vol: { ...newVol }, entries: [] };
       openOnly(S.draft); newDate = ""; newVol = { ...DEF_VOL }; await metaSet("draft", S.draft.id); persistDraft(); break;
     }
-    case "open": await flushDraft(); S.draft = S.sessions.find((s) => s.id === t.dataset.id); openOnly(S.draft); S.tab = "train"; await metaSet("draft", S.draft.id); break;
+    case "open": await flushDraft(); closeSheet(); S.review = false; S.draft = S.sessions.find((s) => s.id === t.dataset.id); openOnly(S.draft); S.tab = "train"; await metaSet("draft", S.draft.id); break;
+    case "allsessions": openAllSessions(); return;
+    case "newtrain": S.draft = null; S.review = false; window.scrollTo(0, 0); break;
+    case "hf": {   // Bewertungsfilter umschalten, offenes Fenster mit gleicher Scrollposition neu zeichnen
+      S.hf = S.hf === v ? null : v;
+      const sh = $("#sheet"), y = $("#sheet .in")?.scrollTop || 0;
+      if (!sh.hidden && S.sheet) { S.sheet.kind === "hist" ? openHistList(S.sheet.code) : openInfo(S.sheet.code, S.sheet.all); $("#sheet .in").scrollTop = y; return; }
+      break;
+    }
     case "nvol": newVol[t.dataset.k] = Math.max(1, newVol[t.dataset.k] + +t.dataset.d); break;
     case "dvol": d.vol = { ...volOf(d) }; d.vol[t.dataset.k] = Math.max(1, d.vol[t.dataset.k] + +t.dataset.d); persistDraft(); break;
     case "head": S.headOpen = !S.headOpen; break;
     case "toggle": { const was = e._open; d.entries.forEach((x) => setOpen(x, false)); setOpen(e, !was); S.headOpen = false; render(); if (!was) showEntry(i); return; }
     case "histlist": openHistList(t.dataset.c); return;
-    case "finish": await flushDraft(); S.draft = null; await metaSet("draft", null); render(); syncGitHub(); return;
+    case "finish":   // Einheit abschliessen, aber als Uebersicht stehen lassen
+      await flushDraft(); d.entries.forEach((x) => setOpen(x, false)); S.headOpen = false; S.review = true;
+      await metaSet("draft", null); render(); window.scrollTo(0, 0); syncGitHub(); return;
     case "ghconnect": {
       const m = $("#ghMsg"); m.textContent = "Prüfe Zugang …";
       try { S.gh.repo = await GH.connect($("#ghRepo").value, $("#ghTok").value); S.gh.msg = ""; } catch (err) { m.textContent = err.message; return; }
